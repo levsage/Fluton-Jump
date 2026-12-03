@@ -12,6 +12,13 @@ mind the bombs.
 
 ---
 
+## Theme
+
+Black stage with brushed-chrome discs, buttons and light: the page background is near-black
+(`#08080a`), primary actions are polished chrome slabs, secondary buttons are dark glass with a
+chrome hairline, and the backdrop carries rainbow prism streaks with a chrome moon. Only colours
+changed — every button, label, and dimension is unchanged.
+
 ## How it plays
 
 | Input | What happens |
