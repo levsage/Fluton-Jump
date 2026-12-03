@@ -20,13 +20,14 @@ character sheet, artwork used exactly as drawn.
 
 Fluton climbs on his own, so the whole game is *when* you tap:
 
-- **Spikes** line stretches of a wall and can never be slashed — be on the other wall when they pass.
-- **Lanterns** and **balconies** jut out of the stone; a dash does not clear them.
-- **Guards** patrol a stretch of wall. Running into one ends the run; a dash cuts them down.
-- **Blades** drop from above, spinning. A crimson arrow at the top of the screen warns you before one falls down the middle lane.
+- **Spikes** line stretches of a wall and can never be slashed — be on the other wall when they pass. A red bloom along the stone warns you early.
+- **Wooden balconies** and **paper lanterns** jut out of the tower; a dash does not clear them either.
+- **Guards** patrol a stretch of wall, katana out. Running into one ends the run; a dash cuts them down.
+- **Shuriken** are thrown from above, spinning down one of three lanes. A crimson arrow with a dashed rail marks the lane first.
 - **Coins** sit in arcs across the corridor and hug the walls — some are only reachable if you leap at the right moment.
-- **Scrolls** give a one-hit shield. **Paper kites** carry you up a free ride.
-- Height in **metres** is the score. A dashed crimson line marks your personal best, so you can see the moment you pass it.
+- **Scrolls** give a one-hit shield. **Kites** are a jetpack ride: 2.2 s of fast ascent that clears the shuriken below you.
+- Kills freeze the tower for 55 ms, so a slash lands with weight. Every **100 m** chimes.
+- Height in **metres** is the score. A dashed crimson line marks your personal best, so you can see the moment you pass it. The game-over card shows coins, best, guards slashed, rank and your best single run.
 
 Difficulty ramps with altitude: the climb speeds up and the gaps tighten.
 Easy / Normal / Hard change the starting speed, the ramp and the hazard density.
@@ -70,7 +71,7 @@ white glyph on his forehead. Nothing about him was redrawn or recoloured.
 | --- | --- | --- |
 | `fluton_climb.png` | 4 | clinging to a wall |
 | `fluton_jump.png` | 2 | mid-leap and dash |
-| `fluton_fall.png` | 2 | back view (falling / kite) |
+| `fluton_fall.png` | 2 | back view (falling / boost) |
 | `fluton_front.png` | 2 | front view (kite, menu) |
 
 Strips are one row, equal-width frames, transparent PNG (see
