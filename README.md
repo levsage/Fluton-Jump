@@ -1,126 +1,114 @@
 <div align="center">
 
-<img src="public/icons/icon-192.png" width="104" alt="Fluton" />
+# FLUTON JUMP
 
-# Fluton Jump
+**An endless 2D vertical climber.** Leap between neon walls as Fluton the
+tuxedo cat, dodge glitch traps, hoard coins and climb for height.
 
-**A floaty vertical climber starring Fluton, a glowing sky-puff.**
-Bounce up an endless ladder of cloud platforms, hoard fluton orbs, stomp soot mites
-and chase your best altitude. No login, no install, works offline.
+![single file](https://img.shields.io/badge/build-none%20needed-6ef2c4)
+![deps](https://img.shields.io/badge/runtime%20deps-0-9d8bff)
+![size](https://img.shields.io/badge/index.html-96%20kB-ff7ba8)
+![license](https://img.shields.io/badge/license-MIT-ffd166)
 
-![version](https://img.shields.io/badge/version-1.0.0-59c8ff)
-![license](https://img.shields.io/badge/license-MIT-6ef2c4)
-![zero deps](https://img.shields.io/badge/runtime%20deps-0-9d8bff)
-
-<img src="docs/images/screenshot-menu.jpg" width="230" alt="Main menu" />
-&nbsp;
-<img src="docs/images/screenshot-play.jpg" width="230" alt="Gameplay" />
-&nbsp;
-<img src="docs/images/screenshot-over.jpg" width="230" alt="Run summary" />
+**▶ Play: [fluton-jump.vercel.app](https://fluton-jump.vercel.app)**
 
 </div>
 
 ---
 
-## ✨ What it is
-
-Fluton Jump is a Doodle-Jump–style one-more-run game built with plain
-HTML + Canvas + ES modules. Everything you see and hear is generated at runtime:
-no sprite sheets, no audio files, no runtime dependencies.
-
-|                                       |                                                                                                     |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| ☁️ **Endless, always-beatable climb** | The level generator caps every gap against Fluton's real jump height, so a fair route always exists |
-| 🪙 **Fluton orbs**                    | Score + currency, with orb arcs, magnetism and a persistent wallet                                  |
-| 👾 **Soot mites**                     | Patrol platforms — stomp them from above or shoot them with energy bolts                            |
-| 🎒 **Power-ups**                      | Jetpack, magnet, shield and slow-fall, each with a live HUD timer                                   |
-| 🎨 **Dressing room**                  | Six looks from _Classic Puff_ to _Soot Shadow_, bought with orbs you actually earned                |
-| 🏆 **Leaderboard**                    | Your top 20 runs, stored locally so it works offline                                                |
-| 📈 **Player level**                   | Every point is XP; the level curve and XP bar carry across runs                                     |
-| 🎹 **Synthesised audio**              | Chiptune sky loop that thickens as you climb, plus Web-Audio SFX                                    |
-| 📱 **Touch + keyboard + PWA**         | Hold the on-screen pads, use arrows/A-D, install and play offline                                   |
-| 🧪 **Tested**                         | 34 unit tests over physics, generator fairness, scoring and progression                             |
-
-## 🕹️ Controls
-
-| Action | Keyboard            | Touch                                      |
-| ------ | ------------------- | ------------------------------------------ |
-| Move   | `←` `→` or `A` `D`  | Hold the ◀ ▶ pads (or either lower corner) |
-| Shoot  | `Space`, `↑` or `W` | ⚡ pad                                     |
-| Pause  | `P` or `Esc`        | ❚❚ button                                  |
-
-## 🚀 Getting started
-
-Requires **Node.js ≥ 20**.
+## Play it
 
 ```bash
 git clone https://github.com/levsage/Fluton-Jump.git
 cd Fluton-Jump
-npm install
-npm run dev      # http://localhost:5173
+# just open the file…
+open index.html        # macOS  (or: xdg-open / double-click)
+
+# …or serve the folder (needed only if you add your own sprite sheets)
+python3 -m http.server 8000   # -> http://localhost:8000
 ```
 
-Production build:
+No install, no build step, no dependencies. One HTML file with the whole game
+in it, a canvas, and a WebAudio synth for sound.
+
+## How to play
+
+| Action | Keyboard | Touch |
+| --- | --- | --- |
+| Climb the wall you are on | Hold `→` on the right wall / `←` on the left | Hold that side of the screen |
+| Leap across the corridor | Tap the opposite direction | Tap the opposite half |
+| Pause | `P` / `Esc` | ❚❚ button |
+| Mute | `M` | 🔊 button |
+
+Release and the cat slides down — keep holding to keep climbing.
+
+- **Height (metres)** is your score; **coins** are counted on the board.
+- **Traps:** wall spikes, spinning saws, floating glitch shards, falling glitch
+  blocks. They start after a short grace period and thicken with altitude.
+- **The void** rises from below and ends the run.
+- **Levels:** Easy / Normal / Hard change the starting speed, the difficulty
+  ramp and the hazard density.
+
+## Your art: drop these in `assets/`
+
+The game ships with a built-in vector Fluton, so it is complete as-is. Add these
+PNGs and it uses them instead — no code changes:
+
+```
+assets/
+├── fluton_logo.png     menu logo (transparent, wide)
+├── fluton_idle.png     6 frames, horizontal strip
+├── fluton_run.png      8 frames, horizontal strip
+├── fluton_jump.png     4 frames, horizontal strip
+├── fluton_fall.png     4 frames, horizontal strip
+└── fluton_hit.png      5 frames, horizontal strip
+```
+
+Same-size frames, one row, transparent background, character facing right.
+Full details, strip rules and a free tool: [`assets/README.md`](assets/README.md).
+
+## Code map
+
+Everything lives in `index.html`, in clearly labelled sections:
+
+```
+CONFIG              every tunable number (gravity, speeds, spacing, ramp)
+UTIL                clamp/lerp/rand + a safe localStorage wrapper
+ASSETS              sprite-sheet + logo loader with graceful fallbacks
+AUDIO               WebAudio jump / coin / hit synth, mute toggle
+STORAGE/LEADERBOARD async list()/submit() — swap in Firebase or Mongo here
+INPUT               keyboard, pointer halves, touch zones, hold-to-climb
+PARTICLES           coin bursts, dust, score floaters
+PLAYER              wall-attach physics, climb/slide, animation states
+WORLD               spawner, hazards, coins, camera, rising void
+RENDERER            walls, parallax, traps, character, FX
+GAME                state machine + fixed-timestep loop
+UI                  menus, HUD, leaderboard, game over
+BOOT                asset load then start
+```
+
+**Swapping the leaderboard backend** — `LocalLeaderboard` is the only class the
+game talks to, and it is already async:
+
+```js
+class FirestoreLeaderboard {
+  async list() { /* top 10 by height */ }
+  async submit(entry) { /* add + return rank */ }
+}
+```
+
+Point `Leaderboard` at it and nothing else changes (a sketch is in the file).
+
+## Deploying
+
+Static site — `vercel.json` only adds caching headers. Any host works:
 
 ```bash
-npm run build    # -> dist/
-npm run preview  # serve the build locally
+vercel --prod          # or connect the repo; output is ./ (no build command)
 ```
 
-## ✅ Quality gates
+## Notes
 
-```bash
-npm run test         # vitest, 34 specs
-npm run lint         # eslint (flat config)
-npm run format:check # prettier
-npm run check        # lint + format + test + build (what CI runs)
-npm run icons        # regenerate the PWA icons (pure Node, no deps)
-```
-
-## 🧱 Project structure
-
-```
-src/
-├─ config/        tuning constants, skins
-├─ core/          Game (state machine), World (simulation), GameLoop, Input, EventBus
-├─ entities/      Player, Platform, Orb, Mite, Powerup, Projectile, Particle
-├─ rendering/     Renderer (canvas), sprites (all procedural drawing), palette
-├─ services/      storage, profile/XP, wallet, skins, settings, leaderboard, SW
-├─ systems/       Camera, Collision, Difficulty, LevelGenerator, AudioManager
-├─ ui/            UIManager (screens), HUD, tiny DOM helpers
-└─ styles/        main.css
-tests/            vitest specs (systems, level, world)
-tools/            icon renderer
-public/           manifest, service worker, icons
-```
-
-**Design notes**
-
-- The simulation runs on a **fixed 120 Hz timestep** (`GameLoop`) so physics is
-  deterministic and frame-rate independent; rendering interpolates separately.
-- The **level generator** is seeded-injectable (`new LevelGenerator(rng)`), which
-  is what lets the tests assert fairness properties rather than snapshots.
-- The canvas draws in a **fixed logical width (420 px)** and adapts its visible
-  height to the viewport, so phones, tablets and desktops all get a full-bleed
-  sky. The HUD aligns to that play column via `--play-left` / `--play-width`.
-- Audio never instantiates an `AudioContext` before a user gesture, so browsers
-  don't warn or silently mute the game.
-
-## 🚢 Deploying
-
-The repo ships with [`vercel.json`](vercel.json) (framework preset `vite`,
-output `dist`). Import the repository on Vercel and it deploys on every push to
-`main` — or run `vercel --prod`.
-
-Any static host works too: `npm run build` and serve `dist/`.
-
-## 🗺️ Roadmap
-
-- [ ] Daily seed runs with a shared board
-- [ ] Cloud leaderboard (opt-in) alongside the local one
-- [ ] More platform types: wind gusts, thunderheads
-- [ ] Boss band every 1,000 m
-
-## 📄 License
-
-MIT © levsage — see [LICENSE](LICENSE).
+- `legacy/v1/` holds an earlier, unrelated Vite/Canvas climber (kept for
+  reference, not deployed). The site root is this single-file game.
+- Created by **@lebsageai**. MIT licensed.

@@ -1,16 +1,16 @@
 node_modules/
 dist/
 coverage/
+.vercel/
+.vite/
 .DS_Store
 *.log
 .env
 .env.local
-.vercel
-.vite/
 
-# local verification artifacts
-.shots/
+# legacy v1 (Vite app) build artefacts
+legacy/v1/node_modules/
+legacy/v1/dist/
 
-# CI workflow is kept out of history until the push token has `workflow` scope
-# (add the scope, or commit .github/workflows/ci.yml through the GitHub UI).
+# CI workflow stays out until the push token has `workflow` scope
 .github/workflows/
