@@ -22,6 +22,7 @@
         --line: rgba(255, 255, 255, 0.14);
         --shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
         --chrome: linear-gradient(180deg, #ffffff 0%, #dedede 42%, #a9abaf 58%, #f2f2f2 100%);
+        --band-h: clamp(104px, 21vh, 190px);
         --font: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
         --mono: ui-monospace, 'SF Mono', 'Roboto Mono', Menlo, monospace;
         --safe-t: env(safe-area-inset-top, 0px);
@@ -62,6 +63,52 @@
       }
       .hide {
         display: none !important;
+      }
+
+      /* ------------------------- the Fluton backband ---------------------
+         The user's banner as the top band: black curtain with the two chrome
+         Fluton discs. Anything informational inside it is live DOM, not baked
+         into the artwork. */
+      #band {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 0;
+        height: var(--band-h);
+        pointer-events: none;
+        overflow: hidden;
+      }
+      #band .bandline {
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
+        top: calc(9px + var(--safe-t));
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        white-space: nowrap;
+        font-size: 9px;
+        font-weight: 900;
+        letter-spacing: 0.2em;
+        color: rgba(255, 255, 255, 0.93);
+        text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+      }
+      body.inround #band .bandline {
+        opacity: 0;
+      }
+      #band .bandline i {
+        width: 3px;
+        height: 3px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.5);
+        display: block;
+      }
+      @media (max-width: 359px) {
+        #band .bandline {
+          letter-spacing: 0.12em;
+          font-size: 8px;
+          gap: 6px;
+        }
       }
 
       /* -------------------------------- HUD ------------------------------- */
@@ -240,7 +287,10 @@
       /* ------------------------------ screens ----------------------------- */
       .screen {
         position: absolute;
-        inset: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        top: var(--band-h);
         z-index: 20;
         display: flex;
         flex-direction: column;
@@ -703,6 +753,11 @@
   <body>
     <div id="app">
       <canvas id="game" aria-label="Fluton Whack lawn"></canvas>
+      <div id="band" aria-hidden="true">
+        <div class="bandline">
+          <span>TAP THE CAT</span><i></i><span>AVOID THE BOMB</span><i></i><span>60 SECONDS</span>
+        </div>
+      </div>
 
       <!-- ================================ HUD ============================== -->
       <div id="hud" class="hud hide">
@@ -918,6 +973,7 @@
     soilLo: '#4a4c51',
     hole: '#050506',
     prism: ['#ff5f6d', '#ffc46b', '#f7f36b', '#64e8b0', '#5bc8ff', '#a78bfa', '#ff8ad1'],
+    curtain: ['#0f0f11', '#070708'],
     mole: '#8a6242',
     moleLo: '#6b472c',
     moleBelly: '#d9b48c',
@@ -1404,97 +1460,152 @@
     ctx.drawImage(sprite, x - r, y - r, r * 2, r * 2);
   }
 
+  /* one chrome Fluton disc, seen from the front: brushed silver face, a dark
+     rim, and the lebsage mark standing proud in the middle. dir=1 light from
+     the left, dir=-1 mirrored. Local units are r (radius) — the mark is drawn
+     in its own 0..r space so nothing can leak outside the disc. */
+  function discShape(ctx, x, y, r, dir) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(dir, 1);
+
+    // cast shadow under the disc
+    var drop = ctx.createRadialGradient(0, r * 0.18, r * 0.25, 0, r * 0.18, r * 1.16);
+    drop.addColorStop(0, 'rgba(0,0,0,0.5)');
+    drop.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = drop;
+    ctx.beginPath();
+    ctx.arc(0, r * 0.18, r * 1.16, 0, TAU);
+    ctx.fill();
+
+    // dark rim
+    ctx.fillStyle = '#0a0a0c';
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, TAU);
+    ctx.fill();
+
+    // chrome bevel
+    var rim = ctx.createLinearGradient(-r, -r, r, r);
+    rim.addColorStop(0, '#ffffff');
+    rim.addColorStop(0.3, '#a9acb2');
+    rim.addColorStop(0.55, '#3a3c41');
+    rim.addColorStop(0.8, '#d6d8dc');
+    rim.addColorStop(1, '#f4f5f7');
+    ctx.strokeStyle = rim;
+    ctx.lineWidth = r * 0.1;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.95, 0, TAU);
+    ctx.stroke();
+
+    // polished face
+    var face = ctx.createLinearGradient(-r * 0.75, -r * 0.85, r * 0.7, r * 0.85);
+    face.addColorStop(0, '#fbfbfc');
+    face.addColorStop(0.3, '#cfd1d6');
+    face.addColorStop(0.55, '#9c9ea4');
+    face.addColorStop(0.78, '#e4e6e9');
+    face.addColorStop(1, '#b4b7bc');
+    ctx.fillStyle = face;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.9, 0, TAU);
+    ctx.fill();
+
+    // sheen sweep across the face
+    var sweep = ctx.createLinearGradient(-r * 0.7, -r * 0.9, r * 0.45, r * 0.7);
+    sweep.addColorStop(0, 'rgba(255,255,255,0.8)');
+    sweep.addColorStop(0.38, 'rgba(255,255,255,0)');
+    sweep.addColorStop(1, 'rgba(58,60,66,0.25)');
+    ctx.fillStyle = sweep;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.9, 0, TAU);
+    ctx.fill();
+
+    // the mark, inside the face only
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.8, 0, TAU);
+    ctx.clip();
+    var k = r / 250;                     // mark units: 250 = one radius
+    var sh = function (col, dx, dy) {
+      ctx.save();
+      ctx.translate(dx * k, dy * k);
+      ctx.scale(k, k);
+      markPath(ctx, col);
+      ctx.restore();
+    };
+    sh('rgba(0,0,0,0.34)', 4, 8);        // cast shadow
+    sh('rgba(22,23,26,0.97)', 0, 0);     // the mark
+    sh('rgba(255,255,255,0.14)', 0, -5); // top light
+    ctx.restore();
+    ctx.restore();
+  }
+
+  function markPath(ctx, color) {
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'miter';
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 40;
+    ctx.beginPath();
+    ctx.moveTo(-66, -58);
+    ctx.lineTo(0, -138);
+    ctx.lineTo(66, -58);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-66, 6);
+    ctx.lineTo(0, -74);
+    ctx.lineTo(66, 6);
+    ctx.stroke();
+    ctx.lineWidth = 22;
+    ctx.beginPath();
+    ctx.arc(0, 78, 44, -0.4, TAU - 1.2);
+    ctx.stroke();
+  }
+
   var Art = {
+    disc: function (ctx, x, y, r, dir) {
+      discShape(ctx, x, y, r, dir || 1);
+    },
+
     /* the fairground hedge + hillside behind the lawn */
     backdrop: function (ctx, w, h, t) {
-      var sky = ctx.createLinearGradient(0, 0, 0, h * 0.7);
-      sky.addColorStop(0, PAL.skyTop);
-      sky.addColorStop(0.6, PAL.skyMid);
-      sky.addColorStop(1, PAL.skyLow);
-      ctx.fillStyle = sky;
+      ctx.fillStyle = PAL.skyMid;
       ctx.fillRect(0, 0, w, h);
 
-      /* prism light streaks — the rainbow refraction from the reference */
+      /* the black curtain band at the top of the stage — the reference's
+         drapery, with the two chrome Fluton discs resting on the crest */
+      var bandH = Render.bandH || Math.max(104, Math.min(h * 0.21, 190));
+      var bandTop = 0;
       ctx.save();
-      var streak = function (px, py, ang, len, wide, hue, alpha) {
-        ctx.save();
-        ctx.translate(px, py);
-        ctx.rotate(ang);
-        var lg = ctx.createLinearGradient(0, 0, len, 0);
-        lg.addColorStop(0, ha(hue, 0));
-        lg.addColorStop(0.35, ha(hue, alpha));
-        lg.addColorStop(0.72, ha(hue, alpha * 0.45));
-        lg.addColorStop(1, ha(hue, 0));
-        ctx.fillStyle = lg;
-        ctx.beginPath();
-        ctx.moveTo(0, -wide * 0.16);
-        ctx.lineTo(len * 0.55, -wide * 0.5);
-        ctx.lineTo(len, -wide * 0.18);
-        ctx.lineTo(len, wide * 0.18);
-        ctx.lineTo(len * 0.55, wide * 0.5);
-        ctx.lineTo(0, wide * 0.16);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
-      };
-      var hue = PAL.prism;
-      var breathe = 0.66 + Math.sin(t * 0.7) * 0.14;
-      for (var si = 0; si < 6; si += 1) {
-        streak(
-          w * (0.16 + si * 0.14),
-          h * (0.1 + (si % 3) * 0.05),
-          -0.42 + Math.sin(t * 0.22 + si) * 0.22,
-          w * (0.62 + (si % 2) * 0.3),
-          h * (0.16 + (si % 3) * 0.06),
-          hue[si % hue.length],
-          breathe
-        );
+      ctx.beginPath();
+      ctx.rect(0, 0, w, bandH + 26);
+      ctx.clip();
+      var curt = ctx.createLinearGradient(0, bandTop, 0, bandH);
+      curt.addColorStop(0, PAL.curtain[0]);
+      curt.addColorStop(1, PAL.curtain[1]);
+      ctx.fillStyle = curt;
+      ctx.fillRect(0, 0, w, bandH + 26);
+      // soft drapery folds
+      for (var f = 0; f < 16; f += 1) {
+        var fx = ((f + 0.5) / 16) * w;
+        var fw = w * 0.035;
+        var fold = ctx.createLinearGradient(fx - fw, 0, fx + fw, 0);
+        fold.addColorStop(0, 'rgba(255,255,255,0)');
+        fold.addColorStop(0.5, f === 7 || f === 8 ? 'rgba(210,222,245,0.1)' : 'rgba(255,255,255,0.05)');
+        fold.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = fold;
+        ctx.fillRect(fx - fw, 0, fw * 2, bandH + 26);
       }
+      var dr = bandH * 0.44;
+      Art.disc(ctx, w * 0.125, bandH * 0.66, dr, 1);
+      Art.disc(ctx, w - w * 0.125, bandH * 0.66, dr, -1);
+      // the stage lip: a chrome hairline where the band meets the lawn
+      var lip = ctx.createLinearGradient(0, bandH, w, bandH);
+      lip.addColorStop(0, 'rgba(255,255,255,0.05)');
+      lip.addColorStop(0.28, 'rgba(255,255,255,0.5)');
+      lip.addColorStop(0.72, 'rgba(255,255,255,0.5)');
+      lip.addColorStop(1, 'rgba(255,255,255,0.05)');
+      ctx.fillStyle = lip;
+      ctx.fillRect(0, bandH - 1, w, 1.4);
       ctx.restore();
-
-      // chrome moon, brushed-steel disc with a rainbow rim
-      var sx = w * 0.78;
-      var sy = h * 0.12;
-      var halo = ctx.createRadialGradient(sx, sy, 6, sx, sy, h * 0.24);
-      halo.addColorStop(0, 'rgba(255,255,255,0.3)');
-      halo.addColorStop(0.4, 'rgba(190,205,235,0.12)');
-      halo.addColorStop(1, 'rgba(190,205,235,0)');
-      ctx.fillStyle = halo;
-      ctx.beginPath();
-      ctx.arc(sx, sy, h * 0.24, 0, TAU);
-      ctx.fill();
-      var g = ctx.createRadialGradient(sx - h * 0.03, sy - h * 0.03, 2, sx, sy, h * 0.07);
-      g.addColorStop(0, '#ffffff');
-      g.addColorStop(0.5, '#d6d8dc');
-      g.addColorStop(0.86, '#9da0a6');
-      g.addColorStop(1, '#4a4c52');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(sx, sy, h * 0.07, 0, TAU);
-      ctx.fill();
-      var rim = ctx.createLinearGradient(sx - h * 0.07, sy - h * 0.07, sx + h * 0.07, sy + h * 0.07);
-      for (var ri = 0; ri < 7; ri += 1) rim.addColorStop(ri / 6, ha(hue[ri], 0.75));
-      ctx.strokeStyle = rim;
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.arc(sx, sy, h * 0.072, 0, TAU);
-      ctx.stroke();
-
-      // drifting chrome motes where the clouds used to be
-      var cloud = function (x, y, s, a) {
-        ctx.globalAlpha = a;
-        ctx.fillStyle = PAL.cloud;
-        ctx.beginPath();
-        ctx.arc(x, y, 12 * s, 0, TAU);
-        ctx.arc(x + 16 * s, y + 4 * s, 8 * s, 0, TAU);
-        ctx.arc(x - 14 * s, y + 5 * s, 6 * s, 0, TAU);
-        ctx.fill();
-        ctx.globalAlpha = 1;
-      };
-      var drift = (t * 12) % (w + 400);
-      cloud(((drift + 80) % (w + 400)) - 150, h * 0.14, 1.15, 0.12);
-      cloud(((drift * 0.6 + 420) % (w + 400)) - 150, h * 0.24, 0.8, 0.09);
-      cloud(((drift * 0.4 + 900) % (w + 400)) - 150, h * 0.09, 0.6, 0.07);
 
       // far hills, deep charcoal
       ctx.fillStyle = PAL.hillFar;
@@ -1518,27 +1629,6 @@
       ctx.closePath();
       ctx.fill();
 
-      // bunting across the top — fairground
-      var ropeY = h * 0.035;
-      ctx.strokeStyle = 'rgba(230,235,245,0.28)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(-10, ropeY + 14);
-      ctx.quadraticCurveTo(w * 0.5, ropeY + 54, w + 10, ropeY + 10);
-      ctx.stroke();
-      var cols = PAL.prism;
-      for (var i = 0; i < 18; i += 1) {
-        var p = i / 17;
-        var bx = lerp(-10, w + 10, p);
-        var by = ropeY + 14 + Math.sin(p * Math.PI) * 40;
-        ctx.fillStyle = ha(cols[i % cols.length], 0.9);
-        ctx.beginPath();
-        ctx.moveTo(bx - 11, by);
-        ctx.lineTo(bx + 11, by);
-        ctx.lineTo(bx, by + 24);
-        ctx.closePath();
-        ctx.fill();
-      }
     },
 
     /* wooden fairground sign with the title, used mid-round for combos */
@@ -2128,7 +2218,8 @@
       this.canvas.style.height = vh + 'px';
 
       // fit a 3-column lawn into the space left after the HUD
-      var top = clamp(vh * 0.2, 104, 210);
+      this.bandH = Math.max(104, Math.min(vh * 0.21, 190));
+      var top = Math.max(this.bandH + 26, clamp(vh * 0.2, 104, 210));
       var bottom = 18;
       var availW = vw - 20;
       var availH = vh - top - bottom;
@@ -2220,7 +2311,7 @@
       var w = this.fieldW;
       var h = this.fieldH;
       // the lawn: a hill-curved top edge that runs off the bottom of the screen
-      var topY = y0 - cell * 0.62;
+      var topY = Math.max((this.bandH || 0) + 6, y0 - cell * 0.62);
       var bottomY = this.vh + 20;
       var g = ctx.createLinearGradient(0, topY, 0, y0 + h);
       g.addColorStop(0, PAL.hillNear);
@@ -2726,6 +2817,7 @@
     },
     hud: function (on) {
       if (this.el.hud) this.el.hud.classList.toggle('hide', !on);
+      document.body.classList.toggle('inround', !!on);
     },
     score: function (v, force) {
       if (v === this.lastScore && !force) return;

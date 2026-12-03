@@ -12,6 +12,16 @@ mind the bombs.
 
 ---
 
+## The Fluton band
+
+The top of the screen is the Fluton banner: black curtain, chrome bevel and the
+two Fluton discs (`Art.disc` on the canvas, matching the geometry of the artwork),
+with the live copy `TAP THE CAT · AVOID THE BOMB · 60 SECONDS` above them. The
+band is `--band-h: clamp(104px, 21vh, 190px)` tall; the lawn, the field and every
+screen start underneath it, so the discs are never covered and nothing is
+re-laid-out. The banner's own headline copy is not used — game info is what the
+band carries, and it fades away once a round starts.
+
 ## Theme
 
 Black stage with brushed-chrome discs, buttons and light: the page background is near-black
