@@ -29,8 +29,8 @@ mind the bombs.
   up to x3). Let one cat escape, or bonk an empty hole, and the chain resets.
 - The round speeds up as it goes: cats stay up for less time and pop more often.
 
-Three modes: **Classic** (60 s), **Rush** (30 s, faster cats), **Zen**
-(no timer — practise the lawn).
+One rule set, one minute: **60 seconds of Classic**, and the round gets faster as
+it goes. (The old Classic/Rush/Zen picker is gone from the menu.)
 
 The end card reports score, hits, accuracy, best combo, golden cats, rank and
 your mode best. Bests are kept per mode, and there's a local top-10.
@@ -74,8 +74,10 @@ Everything is synthesised in the page with WebAudio — no audio files.
 - **Effects:** bonk (pitch climbs with the combo), a golden arpeggio, bomb noise,
   tick, start, over and new-best jingles.
 
-The speaker button in the HUD, the menu and the pause card all drive the same
-mute state, and the HUD icon shows a slash when sound is off.
+Sound is one state everywhere: a round speaker button in the top-right corner of
+the menu, the speaker in the HUD and the pause card all toggle the same mute,
+and every icon shows a slash when sound is off. The scores screen is called
+**LEADERBOARD**.
 
 ## The look
 

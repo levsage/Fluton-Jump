@@ -269,6 +269,36 @@
         align-items: center;
         gap: 4px;
       }
+      .roundmute {
+        position: fixed;
+        top: 12px;
+        right: 12px;
+        z-index: 30;
+        width: 42px;
+        height: 42px;
+        border-radius: 50%;
+        border: 1px solid rgba(32, 64, 48, 0.14);
+        background: #fff;
+        color: var(--ink);
+        display: grid;
+        place-items: center;
+        box-shadow: 0 6px 14px rgba(24, 62, 44, 0.14);
+        -webkit-tap-highlight-color: transparent;
+        cursor: pointer;
+      }
+      .roundmute:active {
+        transform: scale(0.94);
+      }
+      .roundmute .slash {
+        opacity: 0;
+        transition: opacity 0.15s;
+      }
+      .roundmute.off .slash {
+        opacity: 1;
+      }
+      .roundmute.off .wave {
+        opacity: 0;
+      }
       .brand .mark {
         width: 64px;
         height: 64px;
@@ -696,6 +726,13 @@
 
       <!-- =============================== MENU ============================== -->
       <section id="sMenu" class="screen">
+  <button class="roundmute" id="btnMenuMute" aria-label="Sound">
+    <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true">
+      <path d="M4 9h3l4-3v12l-4-3H4z" fill="currentColor" />
+      <path class="wave" d="M15 8.5a4.5 4.5 0 0 1 0 7M17.5 6a8 8 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+      <path class="slash" d="M15 9l6 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+    </svg>
+  </button>
         <div class="brand">
           <div class="mark">
             <img src="data:image/png;base64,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" alt="Fluton logo" width="38" height="38" />
@@ -709,20 +746,11 @@
             <span>PLAYER NAME</span>
             <input id="nameInput" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="player" />
           </div>
-          <div class="field">
-            <span>MODE</span>
-            <div class="seg" id="modes">
-              <button class="mode" data-mode="classic" aria-pressed="true">CLASSIC<small>60 SEC</small></button>
-              <button class="mode" data-mode="rush" aria-pressed="false">RUSH<small>30 SEC</small></button>
-              <button class="mode" data-mode="zen" aria-pressed="false">ZEN<small>NO TIMER</small></button>
-            </div>
-          </div>
           <button class="btn play" id="btnPlay">PLAY</button>
           <div class="row2">
             <button class="btn ghost" id="btnHow">HOW TO</button>
-            <button class="btn ghost" id="btnBoard">TOP SCORES</button>
+            <button class="btn ghost" id="btnBoard">LEADERBOARD</button>
           </div>
-          <button class="btn ghost" id="btnMenuMute" style="padding: 9px">SOUND ON</button>
         </div>
 
         <p class="credit">Created by <b>@lebsageai</b></p>
@@ -742,7 +770,7 @@
 
       <!-- ============================== SCORES ============================= -->
       <section id="sBoard" class="screen hide">
-        <h2 class="title">TOP SCORES</h2>
+        <h2 class="title">LEADERBOARD</h2>
         <p class="kicker">TEN BEST ROUNDS</p>
         <ul class="board" id="boardList"></ul>
         <button class="btn ghost" id="btnBoardBack" style="width: min(370px, 100%)">BACK</button>
@@ -767,7 +795,7 @@
           </div>
           <button class="btn play" id="btnAgain">PLAY AGAIN</button>
           <div class="row2">
-            <button class="btn ghost" id="btnOverBoard">TOP SCORES</button>
+            <button class="btn ghost" id="btnOverBoard">LEADERBOARD</button>
             <button class="btn ghost" id="btnMenu">MENU</button>
           </div>
         </div>
@@ -2229,7 +2257,7 @@
      ====================================================================== */
   var Game = {
     state: 'menu',
-    mode: store.get(SKEY.mode, 'classic'),
+    mode: 'classic',
     name: store.get(SKEY.name, ''),
     time: 0,
     last: 0,
@@ -2488,7 +2516,6 @@
         pause: $('sPause'),
         countdown: $('countdown'),
         name: $('nameInput'),
-        modes: $('modes'),
         boardList: $('boardList'),
         menuBest: $('menuBest'),
         // over card
@@ -2510,14 +2537,6 @@
       this.el.name.addEventListener('input', function () {
         Game.name = UI.el.name.value.slice(0, 12);
         store.set(SKEY.name, Game.name);
-      });
-      this.el.modes.addEventListener('click', function (e) {
-        var b = e.target.closest('.mode');
-        if (!b) return;
-        Game.mode = b.dataset.mode;
-        store.set(SKEY.mode, Game.mode);
-        UI.syncModes();
-        Sound.tick();
       });
       this.syncModes();
 
@@ -2596,7 +2615,10 @@
       var a = this.el.menuMute;
       var b = this.el.pauseMute;
       var icon = this.el.mute;
-      if (a) a.textContent = m ? 'SOUND OFF' : 'SOUND ON';
+      if (a) {
+        a.classList.toggle('off', m);
+        a.setAttribute('aria-label', m ? 'Sound off' : 'Sound on');
+      }
       if (b) b.textContent = m ? 'SOUND OFF' : 'SOUND ON';
       if (icon) {
         icon.classList.toggle('off', m);
@@ -2604,10 +2626,6 @@
       }
     },
     syncModes: function () {
-      var btns = this.el.modes.querySelectorAll('.mode');
-      for (var i = 0; i < btns.length; i += 1) {
-        btns[i].setAttribute('aria-pressed', String(btns[i].dataset.mode === Game.mode));
-      }
       this.menuBestText();
     },
     menuBestText: function () {
