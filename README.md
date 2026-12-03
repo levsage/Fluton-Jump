@@ -53,12 +53,29 @@ Two kinds of cat, plus the bomb:
 - **golden cat** — an amber tint baked offscreen (so nothing washes onto the
   lawn), a small crown between the ears and a sparkle. Worth 50, but shy: it
   ducks sooner.
-- **bomb** — dark shell with a lit fuse, -20 and it breaks your chain.
+- **bomb** — a dark shell with a lit fuse, drawn 1.5x the old size so it reads
+  instantly, and its tap area follows the bigger shell. -20 and it breaks your
+  chain.
 
 The golden variant only adds to the sprite (tint + crown + sparkle); the drawing
 itself is never replaced. The forehead mark is your logo: the stencil is
 extracted from the uploaded logo once, and the menu badge and favicon use your
 actual logo bitmap.
+
+## Sound
+
+Everything is synthesised in the page with WebAudio — no audio files.
+
+- **Background music:** an eight-bar fairground carousel loop at 96 bpm, written
+  as note tables (music-box triangle lead, oom-pah sine bass, off-beat tick).
+  It starts with the round, ducks out on pause, comes back on resume, stops at
+  the final whistle and stops when you mute. Notes are scheduled a beat or two
+  ahead off the audio clock, so it stays in time even when frames drop.
+- **Effects:** bonk (pitch climbs with the combo), a golden arpeggio, bomb noise,
+  tick, start, over and new-best jingles.
+
+The speaker button in the HUD, the menu and the pause card all drive the same
+mute state, and the HUD icon shows a slash when sound is off.
 
 ## The look
 

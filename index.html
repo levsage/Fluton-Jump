@@ -1001,10 +1001,13 @@
         this.ctx = new AC();
       }
       if (this.ctx.state === 'suspended') this.ctx.resume();
+      if (this.wantMusic && !this.muted && this.ctx.state === 'running') this.startMusic();
     },
+    wantMusic: false,
     setMuted: function (m) {
       this.muted = !!m;
       store.set(SKEY.mute, this.muted);
+      if (this.muted) this.stopMusic();
     },
     tone: function (freq, dur, type, gain, slideTo, delay) {
       if (this.muted || !this.ctx) return;
@@ -1037,6 +1040,121 @@
       g.gain.value = gain || 0.09;
       src.connect(f).connect(g).connect(this.ctx.destination);
       src.start(t);
+    },
+    /* ---------------------------------------------------------- background
+       A little fairground carousel loop, written as note tables and played
+       through the same AudioContext, so there is no audio file in the page.
+       8 bars of 4/4 at 96 bpm: music-box lead over a oom-pah bass, with a
+       tambourine-ish tick on the off-beats. */
+    music: null,
+    musicOn: false,
+    MUSIC: {
+      bpm: 96,
+      lead: [
+        // C  G  Am F   (bar 1-4)
+        [76, 0, 79, 0, 84, 0, 79, 0],
+        [74, 0, 79, 0, 83, 0, 79, 0],
+        [72, 0, 76, 0, 81, 0, 76, 0],
+        [77, 0, 81, 0, 84, 0, 81, 0],
+        // C  G  F  G   (bar 5-8)
+        [76, 0, 79, 0, 84, 0, 79, 0],
+        [74, 0, 79, 0, 83, 0, 79, 0],
+        [72, 0, 77, 0, 81, 0, 77, 0],
+        [74, 0, 79, 0, 83, 0, 79, 0]
+      ],
+      bass: [
+        [48, 55], [43, 50], [45, 52], [41, 48],
+        [48, 55], [43, 50], [41, 48], [43, 50]
+      ]
+    },
+    note: function (midi) {
+      return 440 * Math.pow(2, (midi - 69) / 12);
+    },
+    startMusic: function () {
+      if (this.muted || !this.ctx || this.musicOn) return;
+      var M = this.MUSIC;
+      var ctx = this.ctx;
+      var bus = ctx.createGain();
+      bus.gain.value = 0.0001;
+      bus.connect(ctx.destination);
+      bus.gain.exponentialRampToValueAtTime(0.45, ctx.currentTime + 1.4);
+      var step = 60 / M.bpm / 2;              // an eighth note
+      var state = { bus: bus, timer: null, i: 0, next: ctx.currentTime + 0.2, step: step };
+      this.music = state;
+      this.musicOn = true;
+      var self = this;
+      var pump = function () {
+        if (!self.musicOn || ctx.state !== 'running') return;
+        while (state.next < ctx.currentTime + 0.45) {
+          var idx = state.i % 8;              // position inside the bar
+          var bar = Math.floor(state.i / 8) % M.lead.length;
+          var t = state.next;
+          var row = M.lead[bar];
+          var notes = M.bass[bar];
+          if (row[idx]) self.voice(self.note(row[idx]), step * 1.7, 'triangle', 0.055, t, bus, 10);
+          if (idx % 2 === 1) self.hat(t, 0.012, bus);
+          if (idx === 0) self.voice(self.note(notes[0]), step * 1.5, 'sine', 0.1, t, bus, 180);
+          if (idx === 4) self.voice(self.note(notes[1]), step * 1.5, 'sine', 0.085, t, bus, 160);
+          state.next += step;
+          state.i += 1;
+        }
+      };
+      pump();
+      state.timer = setInterval(pump, 120);
+    },
+    /* one scheduled note on a shared bus */
+    voice: function (freq, dur, type, gain, at, bus, glide) {
+      var ctx = this.ctx;
+      if (!ctx || !bus) return;
+      var o = ctx.createOscillator();
+      var g = ctx.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(freq, at);
+      if (glide) o.frequency.linearRampToValueAtTime(Math.max(40, freq + glide), at + dur);
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(gain, at + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      o.connect(g);
+      g.connect(bus);
+      o.start(at);
+      o.stop(at + dur + 0.03);
+    },
+    hat: function (at, gain, bus) {
+      var ctx = this.ctx;
+      if (!ctx || !bus) return;
+      var n = Math.floor(ctx.sampleRate * 0.03);
+      var buf = ctx.createBuffer(1, n, ctx.sampleRate);
+      var d = buf.getChannelData(0);
+      for (var i = 0; i < n; i += 1) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+      var src = ctx.createBufferSource();
+      src.buffer = buf;
+      var f = ctx.createBiquadFilter();
+      f.type = 'highpass';
+      f.frequency.value = 6500;
+      var g = ctx.createGain();
+      g.gain.value = gain;
+      src.connect(f);
+      f.connect(g);
+      g.connect(bus);
+      src.start(at);
+    },
+    stopMusic: function () {
+      if (!this.musicOn) return;
+      this.musicOn = false;
+      var m = this.music;
+      if (m && m.timer) clearInterval(m.timer);
+      if (m && m.bus && this.ctx) {
+        var g = m.bus.gain;
+        var t = this.ctx.currentTime;
+        try {
+          g.cancelScheduledValues(t);
+          g.setValueAtTime(Math.max(0.0001, g.value), t);
+          g.exponentialRampToValueAtTime(0.0001, t + 0.35);
+        } catch (e) {
+          /* context closed */
+        }
+      }
+      this.music = null;
     },
     bonk: function (combo) {
       var step = Math.min(10, combo || 0);
@@ -1359,18 +1477,30 @@
       ctx.scale(s, s);
 
       if (o.bomb) {
-        // a bomb sitting in the hole, lit fuse on top
+        // a bomb sitting in the hole, lit fuse on top — 1.5x the old size
+        var bs = 1.5;
+        ctx.save();
+        ctx.scale(bs, bs);
         ctx.fillStyle = '#1d222a';
         ctx.beginPath();
         ctx.ellipse(0, -26, 40, 34, 0, 0, TAU);
         ctx.fill();
-        ctx.fillStyle = PAL.bomb;
+        var shell = ctx.createRadialGradient(-12, -52, 4, 0, -40, 40);
+        shell.addColorStop(0, '#4b5260');
+        shell.addColorStop(0.55, PAL.bomb);
+        shell.addColorStop(1, '#171a20');
+        ctx.fillStyle = shell;
         ctx.beginPath();
         ctx.arc(0, -40, 34, 0, TAU);
         ctx.fill();
         ctx.fillStyle = PAL.bombHi;
         ctx.beginPath();
-        ctx.arc(-11, -52, 10, 0, TAU);
+        ctx.ellipse(-12, -52, 9, 7, -0.5, 0, TAU);
+        ctx.fill();
+        // collar + fuse
+        ctx.fillStyle = '#6b7280';
+        ctx.beginPath();
+        ctx.roundRect ? ctx.roundRect(-9, -78, 18, 10, 3) : ctx.rect(-9, -78, 18, 10);
         ctx.fill();
         ctx.strokeStyle = PAL.wood;
         ctx.lineWidth = 5;
@@ -1380,22 +1510,15 @@
         ctx.quadraticCurveTo(12, -92, 4, -104);
         ctx.stroke();
         var flick = 1 + Math.sin((o.t || 0) * 24) * 0.25;
-        ctx.fillStyle = PAL.spark;
+        ctx.fillStyle = 'rgba(255,120,60,0.5)';
         ctx.beginPath();
-        ctx.arc(4, -106, 6 * flick, 0, TAU);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(255,120,60,0.55)';
-        ctx.beginPath();
-        ctx.arc(4, -106, 12 * flick, 0, TAU);
+        ctx.arc(4, -106, 13 * flick, 0, TAU);
         ctx.fill();
         ctx.fillStyle = PAL.spark;
         ctx.beginPath();
-        ctx.arc(4, -106, 6 * flick, 0, TAU);
+        ctx.arc(4, -106, 6.5 * flick, 0, TAU);
         ctx.fill();
-        ctx.fillStyle = 'rgba(255,120,60,0.55)';
-        ctx.beginPath();
-        ctx.arc(4, -106, 12 * flick, 0, TAU);
-        ctx.fill();
+        ctx.restore();
         ctx.restore();
         return;
       }
@@ -2131,6 +2254,8 @@
       UI.screen(null);
       this.syncHud(true);
       Sound.start();
+      Sound.wantMusic = true;
+      Sound.startMusic();
     },
 
     /* ---------------------------------------------------------- hit logic */
@@ -2204,13 +2329,44 @@
 
     holeAt: function (x, y) {
       var holes = Render.holes;
-      for (var i = 0; i < holes.length; i += 1) {
+      var best = null;
+      var bestD = Infinity;
+      var s = Render.moleScale;
+      var i;
+      for (i = 0; i < holes.length; i += 1) {
         var h = holes[i];
         var dx = (x - h.x) / (h.w * 0.62);
         var dy = (y - (h.y - Render.cell * 0.16)) / (Render.cell * 0.42);
-        if (dx * dx + dy * dy <= 1) return i;
+        if (dx * dx + dy * dy <= 1) {
+          var d0 = Math.abs(x - h.x) + Math.abs(y - h.y);
+          if (d0 < bestD) {
+            bestD = d0;
+            best = i;
+          }
+        }
       }
-      return null;
+      // a raised body is tappable over its own shape, which matters for the
+      // bomb now that it is 1.5x — the whole shell answers the tap
+      if (this.field) {
+        for (i = 0; i < this.field.moles.length; i += 1) {
+          var m = this.field.moles[i];
+          if (m.state !== 'up' && m.state !== 'rising') continue;
+          var hole = holes[i];
+          var isBomb = m.kind === 'bomb';
+          var cy = hole.y - s * (isBomb ? 62 : 34);
+          var r = s * (isBomb ? 60 : 52);
+          var ddx = x - hole.x;
+          var ddy = y - cy;
+          if (ddx * ddx + ddy * ddy <= r * r) {
+            var d1 = ddx * ddx + ddy * ddy;
+            if (d1 < bestD) {
+              bestD = d1;
+              best = i;
+            }
+          }
+        }
+      }
+      return best;
     },
 
     /* ----------------------------------------------------------------- flow */
@@ -2218,10 +2374,12 @@
       if (this.state === 'playing') {
         this.state = 'paused';
         UI.screen('pause');
+        Sound.stopMusic();
       } else if (this.state === 'paused') {
         this.state = 'playing';
         UI.screen(null);
         this.last = 0;
+        Sound.startMusic();
       }
     },
 
@@ -2231,6 +2389,8 @@
 
     finish: function (aborted) {
       var f = this.field;
+      Sound.wantMusic = false;
+      Sound.stopMusic();
       var mode = MODES[this.mode] || MODES.classic;
       var hits = f.hits;
       var attempts = hits + f.misses;
@@ -2341,11 +2501,10 @@
         oGolds: $('oGolds'),
         oRank: $('oRank'),
         oBest: $('oBest'),
-        peek: document.querySelector('.peek')
+        pauseMute: $('btnPauseMute'),
+        menuMute: $('btnMenuMute'),
+        mute: $('btnMute')
       };
-
-      // the menu mascot is the same artwork, not a second drawing
-      if (this.el.peek) this.el.peek.src = FLUTON_SRC;
 
       this.el.name.value = Game.name;
       this.el.name.addEventListener('input', function () {
@@ -2408,6 +2567,9 @@
       on('btnQuit', function () {
         Game.quit();
       });
+      on('btnMute', function () {
+        UI.mute();
+      });
       on('btnMenuMute', function () {
         UI.mute();
       });
@@ -2424,14 +2586,22 @@
     mute: function () {
       Sound.setMuted(!Sound.muted);
       this.syncMute();
-      if (!Sound.muted) Sound.tick();
+      if (!Sound.muted) {
+        Sound.tick();
+        if (Sound.wantMusic && Game.state === 'playing') Sound.startMusic();
+      }
     },
     syncMute: function () {
       var m = Sound.muted;
-      var a = document.getElementById('btnMenuMute');
+      var a = this.el.menuMute;
       var b = this.el.pauseMute;
+      var icon = this.el.mute;
       if (a) a.textContent = m ? 'SOUND OFF' : 'SOUND ON';
       if (b) b.textContent = m ? 'SOUND OFF' : 'SOUND ON';
+      if (icon) {
+        icon.classList.toggle('off', m);
+        icon.setAttribute('aria-label', m ? 'Sound off' : 'Sound on');
+      }
     },
     syncModes: function () {
       var btns = this.el.modes.querySelectorAll('.mode');
