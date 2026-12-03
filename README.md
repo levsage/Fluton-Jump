@@ -1,11 +1,11 @@
-# GRAVITY SWITCH
+# WHACK-A-MOLE
 
-A one-button gravity runner. Your runner sprints right on his own; one tap
-inverts gravity, drops you to the ceiling, and you keep running upside down.
+Nine holes, one mallet. Moles pop out of a fairground lawn — tap them before
+they duck, chain hits for a combo, and mind the bombs.
 
 **Play:** https://fluton-jump.vercel.app
 
-![Gravity Switch](docs/preview.png)
+![Whack-a-Mole](docs/preview.png)
 
 ---
 
@@ -13,64 +13,49 @@ inverts gravity, drops you to the ceiling, and you keep running upside down.
 
 | Input | What happens |
 | --- | --- |
-| Tap / click anywhere, `Space`, `↑`, `↓`, `←`, `→`, `W`, `Z`, `Enter` | Invert gravity — floor ⇄ ceiling |
+| Tap / click a mole | Whack it |
+| `1`–`9` (desktop) | Whack that hole, in reading order |
+| `Space` | Whack the most urgent mole on the lawn |
 | `P` / `Esc` | Pause (also auto-pauses when you switch tabs) |
 | `M` | Mute |
 
-Your runner is always moving right, so the game is entirely about *when* you
-flip:
+- **Normal moles** are 10 points. **Blue helmets** take two hits and pay 25.
+  **Golden moles** pay 50 but duck quickly.
+- **Bombs** cost 20 points and break your chain — look before you tap.
+- **Combos:** every third hit in a chain raises the multiplier (x1.5, x2, x2.5,
+  up to x3). Let one mole escape, or whack an empty hole, and the chain resets.
+- The round speeds up as it goes: moles stay up for less time and pop more often.
 
-- **Holes** open in one plane at a time. Flip before the hole, or you fall out of the world.
-- **Spikes** line a stretch of one plane. A flip takes you clear; staying put ends the run.
-- **Coins** arc across the corridor and along the safe lane.
-- **Turbo strips** on the floor give a short speed burst.
-- **Checkpoint flags** every 200 m bank your progress on the HUD.
-- The further you run the faster he moves, so the flip window keeps tightening.
+Three modes: **Classic** (60 s), **Rush** (30 s, faster moles), **Zen**
+(no timer — practise the lawn).
 
-Easy / Normal / Hard change the running speed, the hole widths and the spike density.
+The end card reports score, hits, accuracy, best combo, golden moles, rank and
+your mode best. Bests are kept per mode, and there's a local top-10.
 
 ---
 
 ## The look
 
-Daylight over a flooded city: a pale teal sky, a low sun, and layered skyline
-parallax in washed-out greens. The two planes are steel decking with a running
-cyan chevron light, so the safe surfaces glow and everything dangerous is
-crimson. Paper lanterns and distant airships drift through the shaft so a tall
-phone screen never reads empty.
+A daylight fairground: bunting, drifting clouds, a low sun, layered green hills
+and a mown lawn that runs off the bottom of the screen. Holes are soil rims with
+a dark throat — moles rise out of the mouth and are cut off by the near rim, so
+they read as coming out of the ground rather than floating. Everything is drawn
+from vectors; the whole game is one self-contained `index.html` (~77 KB) with no
+dependencies, no images and no build step. `window.WHACK` exposes the internals.
 
-The whole game — markup, styles, engine — is one self-contained `index.html`
-(~80 KB) with no dependencies and no build step. `window.GRAVITY` exposes the
-internals (`GRAVITY.Game.world`, `GRAVITY.Render`, …).
-
----
-
-## Fair generation
-
-The track is generated one *cycle* at a time: one hazard (a hole or a spike run
-on one plane), then a long both-planes-solid stretch to land in. A cycle never
-contains two hazards, so there is always a valid tap somewhere. The
-`gsolve` QA script walks 150 km of generated track per difficulty with a
-backward-reachability solver and asserts that every grounded position can still
-survive — currently 0 unwinnable states and 0 places where both planes are open.
-
----
-
-## Leaderboard
-
-The top 10 runs live in `localStorage` behind a small `Board` object; swap it for
-Firestore or any REST endpoint and nothing else changes.
+Layout is measured from the viewport each resize: three columns of holes fill
+the width and the rows fill the height, capped so a mole never bleeds into the
+hole above it. Checked at 340×600, 390×664, 860×420, 820×1180 and 1280×800.
 
 ---
 
 ## Dev notes
 
-- `gravity/src/{game.js,shell.html}` + `gravity/build.py` assemble `index.html`.
-- `legacy/` keeps the earlier builds:
-  - `legacy/fluton-climb/` — the previous game (Fluton Climb), single file.
-  - `legacy/v1/` — the old Vite build that came before it.
-  Neither is linked or deployed.
-- Deployed as a static site on Vercel (`vercel.json`: clean urls, long cache for
-  assets, revalidate `index.html`).
+- `whack/src/{game.js,shell.html}` + `whack/build.py` assemble `index.html`.
+- `legacy/` keeps the earlier games; none are linked or deployed:
+  - `legacy/gravity-switch/` — the previous one-button gravity runner.
+  - `legacy/fluton-climb/` — the climb game before that.
+  - `legacy/v1/` — the original Vite build.
+- Static site on Vercel.
 
 Created by [@lebsageai](https://github.com/lebsageai).

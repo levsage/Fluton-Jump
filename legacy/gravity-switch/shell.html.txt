@@ -1,0 +1,764 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no, maximum-scale=1" />
+    <title>GRAVITY SWITCH</title>
+    <meta name="description" content="Gravity Switch — a one-button gravity runner. Tap to invert gravity, run the ceiling, and thread the gaps. How far can you get?" />
+    <meta name="theme-color" content="#a9ddd0" />
+    <meta name="color-scheme" content="light" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23a9ddd0'/%3E%3Cpath d='M32 12v40M32 12l-11 12M32 12l11 12M32 52l-11-12M32 52l11-12' stroke='%2314202b' stroke-width='5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+
+    <style>
+      :root {
+        --ink: #14202b;
+        --ink-soft: #45606a;
+        --accent: #1d8f9e;
+        --cyan: #24c2d4;
+        --red: #f2483c;
+        --gold: #e0a01c;
+        --paper: rgba(255, 255, 255, 0.88);
+        --paper-solid: #fbfffd;
+        --line: rgba(20, 60, 66, 0.14);
+        --shadow: 0 16px 40px rgba(22, 62, 66, 0.22);
+        --font: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+        --mono: ui-monospace, 'SF Mono', 'Roboto Mono', Menlo, monospace;
+        --safe-t: env(safe-area-inset-top, 0px);
+        --safe-b: env(safe-area-inset-bottom, 0px);
+        --bandBottom: 40px;
+        --bandTop: 40px;
+      }
+      * {
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #e9efc4;
+        color: var(--ink);
+        font-family: var(--font);
+        overscroll-behavior: none;
+        touch-action: manipulation;
+        -webkit-user-select: none;
+        user-select: none;
+      }
+      #app {
+        position: relative;
+        width: 100vw;
+        height: 100dvh;
+        height: 100svh;
+        overflow: hidden;
+        isolation: isolate;
+      }
+      canvas#game {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        touch-action: none;
+      }
+      .hide {
+        display: none !important;
+      }
+
+      /* ------------------------------- HUD ------------------------------- */
+      .hud {
+        position: absolute;
+        inset: 0;
+        z-index: 10;
+        pointer-events: none;
+        font-variant-numeric: tabular-nums;
+      }
+      .pill {
+        position: absolute;
+        top: calc(10px + var(--safe-t));
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 6px 12px 7px;
+        border-radius: 14px;
+        background: var(--paper);
+        border: 1px solid var(--line);
+        box-shadow: 0 8px 22px rgba(22, 62, 66, 0.18);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+      }
+      .pill.left {
+        left: 12px;
+        font-family: var(--mono);
+        font-size: 21px;
+        font-weight: 700;
+        letter-spacing: -0.03em;
+        color: var(--ink);
+      }
+      .pill.left small {
+        font-family: var(--font);
+        font-size: 11px;
+        font-weight: 800;
+        color: var(--ink-soft);
+      }
+      .pill.right {
+        right: 12px;
+        font-family: var(--mono);
+        font-size: 18px;
+        font-weight: 700;
+      }
+      .coin {
+        width: 13px;
+        height: 13px;
+        border-radius: 50%;
+        background: radial-gradient(circle at 35% 30%, #fff2b8, var(--gold) 60%, #c98a10);
+        box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.8) inset;
+      }
+
+      .iconbtn {
+        position: absolute;
+        top: calc(10px + var(--safe-t));
+        width: 40px;
+        height: 40px;
+        border-radius: 13px;
+        border: 1px solid var(--line);
+        background: var(--paper);
+        color: var(--ink);
+        display: grid;
+        place-items: center;
+        padding: 0;
+        pointer-events: auto;
+        cursor: pointer;
+        box-shadow: 0 8px 22px rgba(22, 62, 66, 0.18);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+      }
+      .iconbtn:active {
+        transform: scale(0.94);
+      }
+      #btnMute {
+        right: 92px;
+        top: calc(10px + var(--safe-t));
+      }
+      #btnPause {
+        right: 140px;
+        top: calc(10px + var(--safe-t));
+      }
+      .iconbtn .slash {
+        display: none;
+      }
+      .iconbtn.off .slash {
+        display: block;
+      }
+      .iconbtn.off .wave {
+        display: none;
+      }
+
+      /* gravity + checkpoint readout, under the height pill on the left */
+      .stack {
+        position: absolute;
+        left: 12px;
+        top: calc(56px + var(--safe-t));
+        display: flex;
+        flex-direction: row;
+        gap: 6px;
+        align-items: center;
+      }
+      .tag {
+        font-size: 9.5px;
+        font-weight: 800;
+        letter-spacing: 0.16em;
+        padding: 5px 9px;
+        border-radius: 999px;
+        background: var(--paper);
+        border: 1px solid var(--line);
+        color: var(--ink-soft);
+        box-shadow: 0 6px 16px rgba(22, 62, 66, 0.14);
+      }
+      .tag.grav {
+        color: #fff;
+        background: linear-gradient(180deg, #1d8f9e, #14606b);
+        border-color: transparent;
+      }
+      .tag.grav.up {
+        background: linear-gradient(180deg, #24c2d4, #1590a4);
+      }
+
+      .hint {
+        font-size: 9.5px;
+        font-weight: 800;
+        letter-spacing: 0.14em;
+        padding: 5px 10px;
+        border-radius: 999px;
+        background: rgba(20, 32, 43, 0.86);
+        color: #fff;
+        white-space: nowrap;
+        opacity: 0;
+        transform: translateY(-3px);
+        transition: opacity 180ms, transform 180ms;
+      }
+      .hint.on {
+        opacity: 1;
+        transform: none;
+      }
+
+      /* ------------------------------ screens ---------------------------- */
+      .screen {
+        position: absolute;
+        inset: 0;
+        z-index: 20;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 13px;
+        padding: calc(16px + var(--safe-t)) 20px calc(14px + var(--safe-b));
+        overflow-y: auto;
+        scrollbar-width: none;
+        background: radial-gradient(120% 70% at 50% 6%, rgba(255, 255, 255, 0.55), transparent 62%),
+          rgba(210, 236, 226, 0.72);
+        backdrop-filter: blur(12px) saturate(1.05);
+        -webkit-backdrop-filter: blur(12px) saturate(1.05);
+        animation: fade 220ms ease-out both;
+      }
+      .screen::-webkit-scrollbar {
+        display: none;
+      }
+      @keyframes fade {
+        from {
+          opacity: 0;
+          transform: translateY(6px);
+        }
+      }
+
+      .brand {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+      }
+      .brand .mark {
+        width: 58px;
+        height: 58px;
+        border-radius: 18px;
+        display: grid;
+        place-items: center;
+        background: linear-gradient(160deg, #ffffff, #d8f2ea);
+        border: 1px solid rgba(20, 60, 66, 0.12);
+        box-shadow: 0 12px 26px rgba(22, 62, 66, 0.2);
+      }
+      .brand h1 {
+        margin: 4px 0 0;
+        font-size: clamp(26px, 7.6vw, 36px);
+        font-weight: 900;
+        letter-spacing: -0.02em;
+        line-height: 0.92;
+        color: var(--ink);
+        text-align: center;
+      }
+      .brand h1 span {
+        display: block;
+        color: var(--accent);
+      }
+      .brand p {
+        margin: 2px 0 0;
+        font-size: 9.5px;
+        font-weight: 800;
+        letter-spacing: 0.26em;
+        color: var(--ink-soft);
+      }
+
+      .card {
+        width: min(360px, 100%);
+        background: var(--paper);
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        padding: 13px;
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+        box-shadow: var(--shadow);
+      }
+
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .field > span {
+        font-size: 9.5px;
+        font-weight: 800;
+        letter-spacing: 0.18em;
+        color: var(--ink-soft);
+      }
+      input[type='text'] {
+        width: 100%;
+        padding: 11px 13px;
+        border-radius: 12px;
+        border: 1px solid var(--line);
+        background: var(--paper-solid);
+        color: var(--ink);
+        font: inherit;
+        font-size: 14px;
+        font-weight: 700;
+        outline: none;
+      }
+      input[type='text']:focus {
+        border-color: rgba(29, 143, 158, 0.7);
+        box-shadow: 0 0 0 3px rgba(36, 194, 212, 0.18);
+      }
+
+      .seg {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 6px;
+      }
+      .lvl {
+        padding: 9px 4px;
+        border-radius: 12px;
+        border: 1px solid var(--line);
+        background: var(--paper-solid);
+        color: var(--ink);
+        font: inherit;
+        font-size: 10.5px;
+        font-weight: 800;
+        letter-spacing: 0.1em;
+        cursor: pointer;
+      }
+      .lvl[aria-pressed='true'] {
+        background: linear-gradient(180deg, #26c3d6, #178b9c);
+        border-color: transparent;
+        color: #fff;
+        box-shadow: 0 8px 18px rgba(23, 139, 156, 0.32);
+      }
+
+      .btn {
+        width: 100%;
+        padding: 13px 14px;
+        border-radius: 13px;
+        border: 1px solid var(--line);
+        background: var(--paper-solid);
+        color: var(--ink);
+        font: inherit;
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.14em;
+        cursor: pointer;
+        transition: transform 80ms;
+      }
+      .btn:active {
+        transform: scale(0.985);
+      }
+      .btn.play {
+        padding: 16px;
+        font-size: 15px;
+        letter-spacing: 0.2em;
+        background: linear-gradient(180deg, #26c3d6, #14818f);
+        border-color: transparent;
+        color: #fff;
+        box-shadow: 0 14px 26px rgba(20, 129, 143, 0.36);
+      }
+      .row2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 7px;
+      }
+      .ghost {
+        background: rgba(255, 255, 255, 0.55);
+      }
+
+      h2.title {
+        margin: 0;
+        font-size: 21px;
+        font-weight: 900;
+        letter-spacing: 0.04em;
+      }
+      .kicker {
+        margin: 0;
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.2em;
+        color: var(--ink-soft);
+        text-align: center;
+      }
+
+      .hero {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+      .hero span {
+        font-size: 9.5px;
+        font-weight: 800;
+        letter-spacing: 0.24em;
+        color: var(--ink-soft);
+      }
+      .hero b {
+        font-family: var(--mono);
+        font-size: clamp(46px, 15vw, 62px);
+        line-height: 0.95;
+        font-weight: 700;
+        letter-spacing: -0.04em;
+      }
+      .hero b small {
+        font-family: var(--font);
+        font-size: 16px;
+        font-weight: 800;
+        color: var(--ink-soft);
+        margin-left: 2px;
+      }
+      .newbest {
+        font-size: 9.5px;
+        font-weight: 800;
+        letter-spacing: 0.18em;
+        color: #fff;
+        background: linear-gradient(180deg, #f2483c, #c62d22);
+        padding: 5px 11px;
+        border-radius: 999px;
+      }
+
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 5px;
+      }
+      .cell {
+        background: rgba(20, 60, 66, 0.06);
+        border-radius: 10px;
+        padding: 7px 3px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+      }
+      .cell i {
+        font-style: normal;
+        font-size: 8.5px;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        color: var(--ink-soft);
+        text-transform: uppercase;
+      }
+      .cell b {
+        font-family: var(--mono);
+        font-size: 13px;
+        font-weight: 700;
+      }
+
+      ul.board {
+        width: min(360px, 100%);
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+      ul.board li {
+        display: grid;
+        grid-template-columns: 24px 1fr auto 34px;
+        gap: 8px;
+        align-items: center;
+        background: var(--paper);
+        border: 1px solid var(--line);
+        border-radius: 11px;
+        padding: 9px 11px;
+        font-size: 12px;
+      }
+      ul.board .rk {
+        font-family: var(--mono);
+        font-weight: 700;
+        color: var(--ink-soft);
+      }
+      ul.board li.first .rk {
+        color: var(--red);
+      }
+      ul.board .nm {
+        font-weight: 800;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      ul.board .hm {
+        font-family: var(--mono);
+        font-weight: 700;
+      }
+      ul.board .cn {
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--gold);
+        text-align: right;
+      }
+      ul.board li.empty {
+        display: block;
+        text-align: center;
+        color: var(--ink-soft);
+        font-weight: 600;
+        padding: 22px 12px;
+      }
+
+      .howto {
+        width: min(360px, 100%);
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        font-size: 12px;
+        line-height: 1.45;
+        color: #2b4550;
+      }
+      .howto p {
+        margin: 0;
+        background: var(--paper);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 10px 12px;
+      }
+      .howto b {
+        color: var(--ink);
+      }
+      .howto .danger {
+        color: #c62d22;
+        font-weight: 800;
+      }
+      kbd {
+        font: inherit;
+        font-size: 10px;
+        font-weight: 800;
+        padding: 1px 5px;
+        border-radius: 5px;
+        background: rgba(20, 60, 66, 0.09);
+        border: 1px solid var(--line);
+      }
+
+      .credit {
+        margin: 0;
+        font-size: 10px;
+        letter-spacing: 0.1em;
+        color: var(--ink-soft);
+      }
+      .credit b {
+        color: var(--ink);
+        font-weight: 800;
+      }
+
+      .toast {
+        position: fixed;
+        left: 50%;
+        bottom: calc(28px + var(--safe-b));
+        transform: translate(-50%, 10px);
+        padding: 9px 15px;
+        border-radius: 999px;
+        background: rgba(20, 32, 43, 0.9);
+        color: #fff;
+        font-size: 11.5px;
+        font-weight: 700;
+        opacity: 0;
+        transition: opacity 200ms, transform 200ms;
+        pointer-events: none;
+        z-index: 40;
+      }
+      .toast.on {
+        opacity: 1;
+        transform: translate(-50%, 0);
+      }
+
+      /* short landscape: the corridor sits top and bottom, so park the readouts
+         and buttons in the strip under the floor band */
+      @media (orientation: landscape) and (max-height: 620px) {
+        .stack {
+          top: auto;
+          bottom: 8px;
+          left: 10px;
+          flex-direction: row;
+          align-items: center;
+          gap: 6px;
+        }
+        .tag {
+          font-size: 9px;
+          padding: 4px 8px;
+        }
+        #btnMute,
+        #btnPause {
+          top: auto;
+          bottom: 8px;
+          width: 34px;
+          height: 34px;
+          border-radius: 11px;
+        }
+        #btnMute {
+          right: 52px;
+        }
+        #btnPause {
+          right: 10px;
+        }
+        .pill {
+          padding: 4px 10px 5px;
+        }
+        .pill.left {
+          font-size: 17px;
+        }
+        .pill.right {
+          font-size: 15px;
+        }
+        .hint {
+          display: none;
+        }
+      }
+      @media (max-height: 620px) {
+        .card {
+          gap: 7px;
+          padding: 11px;
+          border-radius: 16px;
+        }
+        .brand .mark {
+          width: 44px;
+          height: 44px;
+          border-radius: 14px;
+        }
+        .hero b {
+          font-size: 40px;
+        }
+        .btn.play {
+          padding: 12px;
+        }
+        .howto {
+          font-size: 11.5px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .screen {
+          animation: none;
+        }
+      }
+    </style>
+  </head>
+
+  <body>
+    <div id="app">
+      <canvas id="game" aria-label="Gravity Switch"></canvas>
+
+      <!-- ================================ HUD ============================== -->
+      <div id="hud" class="hud hide">
+        <div class="pill left"><span id="hudDist">0<small>m</small></span></div>
+        <div class="pill right"><span class="coin"></span><span id="hudCoins">0</span></div>
+        <div class="stack">
+          <span class="tag grav" id="hudGrav">DOWN</span>
+          <span class="tag" id="hudCheck">CP —</span>
+          <span class="hint" id="hint">TAP TO FLIP</span>
+        </div>
+        <button class="iconbtn" id="btnMute" aria-label="Sound">
+          <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+            <path d="M4 9h3l4-3v12l-4-3H4z" fill="currentColor" />
+            <path class="wave" d="M15 8.5a4.5 4.5 0 0 1 0 7M17.5 6a8 8 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+            <path class="slash" d="M15 8l6 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          </svg>
+        </button>
+        <button class="iconbtn" id="btnPause" aria-label="Pause">
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+            <rect x="6.5" y="5" width="3.6" height="14" rx="1.4" fill="currentColor" />
+            <rect x="13.9" y="5" width="3.6" height="14" rx="1.4" fill="currentColor" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- =============================== MENU ============================== -->
+      <section id="sMenu" class="screen">
+        <div class="brand">
+          <div class="mark">
+            <svg viewBox="0 0 64 64" width="34" height="34" aria-hidden="true">
+              <path d="M32 8v48M32 8L21 20M32 8l11 12M32 56L21 44M32 56l11-12" fill="none" stroke="#14202b" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
+          <h1>GRAVITY<span>SWITCH</span></h1>
+          <p>ONE BUTTON · TWO FLOORS</p>
+        </div>
+
+        <div class="card">
+          <div class="field">
+            <span>RUNNER NAME</span>
+            <input id="nameInput" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="runner" />
+          </div>
+          <div class="field">
+            <span>DIFFICULTY</span>
+            <div class="seg" id="levels">
+              <button class="lvl" data-level="easy" aria-pressed="false">EASY</button>
+              <button class="lvl" data-level="normal" aria-pressed="true">NORMAL</button>
+              <button class="lvl" data-level="hard" aria-pressed="false">HARD</button>
+            </div>
+          </div>
+          <button class="btn play" id="btnPlay">RUN</button>
+          <div class="row2">
+            <button class="btn ghost" id="btnHow">HOW TO</button>
+            <button class="btn ghost" id="btnBoard">TOP RUNS</button>
+          </div>
+          <button class="btn ghost" id="btnMenuMute" style="padding: 9px">SOUND ON</button>
+        </div>
+
+        <p class="credit">Created by <b>@lebsageai</b></p>
+      </section>
+
+      <!-- ============================== HOW TO ============================= -->
+      <section id="sHow" class="screen hide">
+        <h2 class="title">HOW TO PLAY</h2>
+        <div class="howto">
+          <p>Your runner bolts to the right on his own. <b>Tap anywhere</b> (or press <kbd>Space</kbd>) to invert gravity — you drop to the ceiling and keep running upside down.</p>
+          <p>Flip <b>before</b> the gap, not at it. A flip is a fall: you need runway for the drop to land you on the far side.</p>
+          <p><span class="danger">Spikes</span> end the run on contact, and an empty gap on your floor is a fall with nothing to catch you. Watch how far ahead the track changes.</p>
+          <p>Collect <b>coins</b>, hit the <b>turbo strips</b> on the floor, and pass the <b>flag checkpoints</b> to bank your progress. The further you go, the faster he runs.</p>
+          <p><kbd>P</kbd> pause · <kbd>M</kbd> sound</p>
+        </div>
+        <button class="btn ghost" id="btnHowBack" style="width: min(360px, 100%)">BACK</button>
+      </section>
+
+      <!-- ============================ LEADERBOARD ========================== -->
+      <section id="sBoard" class="screen hide">
+        <h2 class="title">TOP RUNS</h2>
+        <p class="kicker">TEN LONGEST RUNS</p>
+        <ul class="board" id="boardList"></ul>
+        <button class="btn ghost" id="btnBoardBack" style="width: min(360px, 100%)">BACK</button>
+      </section>
+
+      <!-- ============================= GAME OVER =========================== -->
+      <section id="sOver" class="screen hide">
+        <p class="kicker" id="oKicker">The gap got you</p>
+        <div class="hero">
+          <span>DISTANCE</span>
+          <b id="oDist">0<small>m</small></b>
+        </div>
+        <div class="newbest hide" id="oNew">NEW BEST</div>
+        <div class="card">
+          <div class="stats">
+            <div class="cell"><i>Coins</i><b id="oCoins">0</b></div>
+            <div class="cell"><i>Best</i><b id="oBest">0</b></div>
+            <div class="cell"><i>Flips</i><b id="oFlips">0</b></div>
+            <div class="cell"><i>Rank</i><b id="oRank">—</b></div>
+            <div class="cell"><i>Mode</i><b id="oLevel" style="font-size: 10.5px">NORMAL</b></div>
+          </div>
+          <button class="btn play" id="btnAgain">RUN AGAIN</button>
+          <div class="row2">
+            <button class="btn ghost" id="btnOverBoard">TOP RUNS</button>
+            <button class="btn ghost" id="btnMenu">MENU</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================== PAUSED ============================= -->
+      <section id="sPause" class="screen hide">
+        <h2 class="title">PAUSED</h2>
+        <div class="card">
+          <button class="btn play" id="btnResume">RESUME</button>
+          <div class="row2">
+            <button class="btn ghost" id="btnQuit">END RUN</button>
+            <button class="btn ghost" id="btnPauseMute">SOUND ON</button>
+          </div>
+        </div>
+      </section>
+
+      <div class="toast" id="toast"></div>
+    </div>
+
+    <script>
+/*__GAME__*/
+    </script>
+  </body>
+</html>
