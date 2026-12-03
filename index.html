@@ -893,6 +893,15 @@
     }
   };
 
+  // first visit: prefill a friendly name instead of an empty box
+  try {
+    if (localStorage.getItem('whackamole.name') === null) {
+      localStorage.setItem('whackamole.name', JSON.stringify('player'));
+    }
+  } catch (e) {
+    /* private mode */
+  }
+
   var SKEY = {
     name: 'whackamole.name',
     mode: 'whackamole.mode',
