@@ -69,6 +69,9 @@
          The user's banner as the top band: black curtain with the two chrome
          Fluton discs. Anything informational inside it is live DOM, not baked
          into the artwork. */
+      body.inmenu #band {
+        display: none;
+      }
       #band {
         position: absolute;
         left: 0;
@@ -95,6 +98,9 @@
       }
       body.inround #band .bandline {
         opacity: 0;
+      }
+      body.inround .screen {
+        top: var(--band-h);
       }
       #band .bandline i {
         width: 3px;
@@ -190,6 +196,44 @@
         align-items: flex-start;
         gap: 8px;
         margin-left: auto;
+      }
+      /* the timer sits centred over the banner band */
+      .timepill {
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
+      }
+      /* points sit right under the timer, progress bar hugs the band's lip */
+      .points {
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
+        top: calc(8px + var(--safe-t) + 46px);
+        display: flex;
+        align-items: center;
+        gap: 7px;
+      }
+      .pbar {
+        position: absolute;
+        left: 12px;
+        right: 12px;
+        top: calc(var(--band-h) + 5px);
+        height: 4px;
+        border-radius: 3px;
+        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06);
+        background: rgba(255, 255, 255, 0.1);
+        overflow: hidden;
+      }
+      .pbar i {
+        display: block;
+        height: 100%;
+        width: 100%;
+        border-radius: 3px;
+        background: linear-gradient(90deg, #ffffff, #c3c6cb 60%, #8f9298);
+        transition: width 240ms linear;
+      }
+      .pbar.low i {
+        background: linear-gradient(90deg, #ff8a72, #d3371f);
       }
       .timepill {
         font-family: var(--mono);
@@ -290,7 +334,7 @@
         left: 0;
         right: 0;
         bottom: 0;
-        top: var(--band-h);
+        top: 0;
         z-index: 20;
         display: flex;
         flex-direction: column;
@@ -753,21 +797,13 @@
   <body>
     <div id="app">
       <canvas id="game" aria-label="Fluton Whack lawn"></canvas>
-      <div id="band" aria-hidden="true">
-        <div class="bandline">
-          <span>TAP THE CAT</span><i></i><span>AVOID THE BOMB</span><i></i><span>60 SECONDS</span>
-        </div>
       </div>
 
       <!-- ================================ HUD ============================== -->
       <div id="hud" class="hud hide">
         <div class="bar">
-          <div style="display: flex; align-items: center; gap: 7px">
-            <div class="pill scorepill" id="hudScore">0</div>
-            <span class="combo" id="comboWrap"><span id="hudCombo"></span></span>
-          </div>
+          <div class="pill timepill" id="timeWrap"><span id="hudTime">60</span></div>
           <div class="right">
-            <div class="pill timepill" id="timeWrap"><span id="hudTime">60</span></div>
             <button class="iconbtn" id="btnMute" aria-label="Sound">
               <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
                 <path d="M4 9h3l4-3v12l-4-3H4z" fill="currentColor" />
@@ -783,6 +819,11 @@
             </button>
           </div>
         </div>
+        <div class="points">
+          <div class="pill scorepill" id="hudScore">0</div>
+          <span class="combo" id="comboWrap"><span id="hudCombo"></span></span>
+        </div>
+        <div class="pbar" aria-hidden="true"><i id="timeBar"></i></div>
         <div class="bestline" id="hudBest"></div>
       </div>
 
@@ -1571,9 +1612,11 @@
       ctx.fillRect(0, 0, w, h);
 
       /* the black curtain band at the top of the stage — the reference's
-         drapery, with the two chrome Fluton discs resting on the crest */
-      var bandH = Render.bandH || Math.max(104, Math.min(h * 0.21, 190));
+         drapery, with the two chrome Fluton discs resting on the crest.
+         Menu screen has none: the band belongs to the round. */
+      var bandH = Render.bandH || 0;
       var bandTop = 0;
+      if (bandH) {
       ctx.save();
       ctx.beginPath();
       ctx.rect(0, 0, w, bandH + 26);
@@ -1606,6 +1649,7 @@
       ctx.fillStyle = lip;
       ctx.fillRect(0, bandH - 1, w, 1.4);
       ctx.restore();
+      }
 
       // far hills, deep charcoal
       ctx.fillStyle = PAL.hillFar;
@@ -2218,7 +2262,7 @@
       this.canvas.style.height = vh + 'px';
 
       // fit a 3-column lawn into the space left after the HUD
-      this.bandH = Math.max(104, Math.min(vh * 0.21, 190));
+      this.bandH = Game.state === 'menu' ? 0 : Math.max(104, Math.min(vh * 0.21, 190));
       var top = Math.max(this.bandH + 26, clamp(vh * 0.2, 104, 210));
       var bottom = 18;
       var availW = vw - 20;
@@ -2818,6 +2862,9 @@
     hud: function (on) {
       if (this.el.hud) this.el.hud.classList.toggle('hide', !on);
       document.body.classList.toggle('inround', !!on);
+      document.body.classList.toggle('inmenu', !on);
+      Render.bandH = on ? Math.max(104, Math.min(window.innerHeight * 0.21, 190)) : 0;
+      Render.resize();
     },
     score: function (v, force) {
       if (v === this.lastScore && !force) return;
@@ -2834,6 +2881,13 @@
       this.el.comboWrap.classList.toggle('on', c > 1);
       this.el.hud.classList.toggle('hot', c >= 8);
     },
+    timeBar: function (t, total) {
+      var el = document.getElementById('timeBar');
+      if (!el) return;
+      var pct = total ? clamp(t / total, 0, 1) * 100 : 100;
+      el.style.width = pct.toFixed(2) + '%';
+      el.parentNode.classList.toggle('low', t <= 10);
+    },
     time: function (t, endless) {
       if (endless) {
         // hide first: the early return used to leave a stale pill on screen
@@ -2848,6 +2902,7 @@
       this.lastTime = s;
       this.el.time.textContent = s;
       this.el.timeWrap.classList.toggle('low', s <= 10);
+      this.timeBar(t, (MODES[Game.mode] || MODES.classic).time || 60);
     },
     countdown: function (text) {
       var el = this.el.countdown;
