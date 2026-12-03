@@ -131,7 +131,7 @@
         right: 10px;
         top: calc(8px + var(--safe-t));
         display: flex;
-        align-items: flex-start;
+        align-items: center;
         justify-content: space-between;
         gap: 8px;
       }
@@ -193,33 +193,30 @@
       }
       .right {
         display: flex;
-        align-items: flex-start;
+        align-items: center;
         gap: 8px;
         margin-left: auto;
       }
-      /* the timer sits centred over the banner band */
+      /* points left, timer right — one line, same height */
+      .scorepill,
       .timepill {
-        position: absolute;
-        left: 50%;
-        transform: translateX(-50%);
+        height: 42px;
+        box-sizing: border-box;
       }
-      /* points sit right under the timer, progress bar hugs the band's lip */
+      .timepill {
+        margin-left: auto;
+      }
       .points {
-        position: absolute;
-        left: 50%;
-        transform: translateX(-50%);
-        top: calc(8px + var(--safe-t) + 46px);
         display: flex;
         align-items: center;
         gap: 7px;
       }
-      /* the point bar rides with the points, inside the band */
+      /* the point bar rides under the points, inside the band */
       .pbar {
         position: absolute;
-        left: 50%;
-        transform: translateX(-50%);
-        top: calc(8px + var(--safe-t) + 92px);
+        left: 10px;
         width: 96px;
+        top: calc(8px + var(--safe-t) + 46px);
         height: 4px;
         border-radius: 3px;
         background: rgba(255, 255, 255, 0.12);
@@ -803,8 +800,12 @@
       <!-- ================================ HUD ============================== -->
       <div id="hud" class="hud hide">
         <div class="bar">
-          <div class="pill timepill" id="timeWrap"><span id="hudTime">60</span></div>
+          <div class="points">
+            <div class="pill scorepill" id="hudScore">0</div>
+            <span class="combo" id="comboWrap"><span id="hudCombo"></span></span>
+          </div>
           <div class="right">
+            <div class="pill timepill" id="timeWrap"><span id="hudTime">60</span></div>
             <button class="iconbtn" id="btnMute" aria-label="Sound">
               <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
                 <path d="M4 9h3l4-3v12l-4-3H4z" fill="currentColor" />
@@ -819,10 +820,6 @@
               </svg>
             </button>
           </div>
-        </div>
-        <div class="points">
-          <div class="pill scorepill" id="hudScore">0</div>
-          <span class="combo" id="comboWrap"><span id="hudCombo"></span></span>
         </div>
         <div class="pbar" aria-hidden="true"><i id="timeBar"></i></div>
         <div class="bestline" id="hudBest"></div>
