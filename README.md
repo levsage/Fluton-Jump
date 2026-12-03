@@ -1,12 +1,14 @@
 # FLUTON WHACK
 
-Nine holes, one mallet. **Fluton** — the black cat in the suit — pops out of a
+Nine holes, one mallet. **Fluton** — the cat in the pumpkin — pops out of a
 fairground lawn, so you bonk him before he ducks. Chain hits for a combo, and
 mind the bombs.
 
 **Play:** https://fluton-jump.vercel.app
 
 ![Fluton Whack](docs/preview.png)
+
+![Menu](docs/menu.png)
 
 ---
 
@@ -37,19 +39,28 @@ your mode best. Bests are kept per mode, and there's a local top-10.
 
 ## Fluton
 
-The character is the mascot from the reference sheet: a black cat in a black
-suit, white shirt and checkered bow tie, big amber eyes with a ringed pupil, a
-notched ear, whiskers, and the **Fluton emblem on his forehead**.
+The character is **your artwork**: the cat in the pumpkin, cut out of the
+original illustration (background removed, edge softened) and inlined in the
+page as a single WebP, so it is the same drawing everywhere — in the holes, in
+the menu corner, and nothing is redrawn by hand.
 
-That emblem is your logo, and it is not redrawn by hand: the white mark is
-extracted from the uploaded artwork once and cached as a stencil, then stamped on
-his forehead at whatever size is needed. On the hard-hat cat it moves up onto the
-hat so the mark is never hidden, and on the crowned golden cat it sits just under
-the crown. The menu badge, the favicon and the peeking mascot all use your actual
-logo bitmap, so the head logo is the same mark everywhere.
+Retouch, kept deliberately light so the art stays yours: a warm rim light on the
+upper-left silhouette to match the fairground sun, a small contrast/warmth lift
+so he pops against the green lawn, and a soft ground shadow. No colour change to
+the cat or the pumpkin.
 
-The menu keeps him on screen: he peeks up out of the lawn in the bottom corner,
-bobbing.
+The variants keep the same sprite and only add to it:
+- **normal** — the artwork as drawn.
+- **golden cat** — a baked amber tint (done offscreen, so nothing washes onto the
+  lawn), a small crown above the ears and a sparkle.
+- **hard hat** — a hi-vis hard hat drawn over the ear tips, with the forehead
+  emblem carried up onto the hat so the logo is never covered; the second hit
+  cracks it and dims the shine.
+- **bonk** — squash plus a quick flash on the sprite itself.
+
+The mark on the forehead is yours too: the stencil is extracted from the uploaded
+logo once, and the menu badge, favicon and crown-free UI badge all use your actual
+logo bitmap.
 
 ## The look
 
@@ -57,8 +68,8 @@ A daylight fairground: bunting, drifting clouds, a low sun, layered green hills
 and a mown lawn that runs off the bottom of the screen. Holes are soil rims with
 a dark throat — the cat rises out of the mouth and is cut off by the near rim, so
 he reads as coming out of the ground rather than floating. Everything is drawn
-from vectors apart from three small inlined PNGs (logo, badge, menu cat); the
-whole game is one self-contained `index.html` (~105 KB) with no network calls.
+from vectors plus two inlined images (your character, your logo); the whole game
+is one self-contained `index.html` (~125 KB) with no network calls.
 `window.WHACK` exposes the internals.
 
 Layout is measured from the viewport each resize: three columns of holes fill
