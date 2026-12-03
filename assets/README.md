@@ -1,48 +1,34 @@
-# FLUTON JUMP — drop your art here
+# Fluton sprite strips
 
-The game runs with **zero image files** (it draws Fluton itself). The moment you
-put these PNGs in this folder, the game uses them instead — no code changes.
+Every image here was cut straight out of the supplied character sheet — the
+same cat, same tailcoat, same colours. Nothing was redrawn.
 
-```
-fluton-jump.html        the whole game (single file)
-assets/
-├── fluton_logo.png     menu logo  (transparent PNG, wide, ~600–1200 px)
-├── fluton_idle.png     6 frames, horizontal strip
-├── fluton_run.png      8 frames, horizontal strip
-├── fluton_jump.png     4 frames, horizontal strip
-├── fluton_fall.png     4 frames, horizontal strip
-└── fluton_hit.png      5 frames, horizontal strip
-```
+## Files the game loads
 
-## Strip rules
+| File | Frames | Frame size | Used for |
+| --- | --- | --- | --- |
+| `fluton_climb.png` | 4 | 596 × 756 | clinging to a wall |
+| `fluton_jump.png` | 2 | 596 × 756 | mid-leap and dash |
+| `fluton_fall.png` | 2 | 519 × 756 | back view (falling, kite) |
+| `fluton_front.png` | 2 | 512 × 756 | front view (kite, menu) |
 
-- **One row per sheet.** All frames identical size, laid out left → right.
-  The game slices the strip into N equal columns.
-- **Transparent background** (PNG-32). Trim empty space but keep every frame
-  the same canvas size, or the character will jitter.
-- Character should face **right**; the game flips it automatically for the left
-  wall. Feet near the bottom edge of each frame.
-- Tallest sheet wins visually: a frame around **256 × 320 px** looks crisp on
-  phones and desktops (the game scales to ~78 logical px tall).
-- Frame counts are set in `SPRITE.sheets` inside the HTML if you want more.
+Rules:
 
-## What each state is used for
+- one horizontal row, equal-width frames, left to right
+- transparent PNG (`RGBA`), no background plate
+- feet sit about 1.5 % above the bottom edge of the frame — the engine plants
+  that edge on the wall
+- the game draws each frame **158 logical px** tall, so anything near that
+  resolution stays crisp on a 2× screen
 
-| Sheet | Plays when |
-| --- | --- |
-| `fluton_idle` | menu showcase, and any moment the cat is standing still |
-| `fluton_run` | hugging a wall (climbing or sliding) |
-| `fluton_jump` | airborne and moving up — crossing to the other wall |
-| `fluton_fall` | airborne and moving down |
-| `fluton_hit` | the game-over death animation |
+## Replacing them
 
-## Logo
+Drop in new strips with the same names and frame counts and nothing else has to
+change. Different frame counts work too — edit `Sprites.defs` in the engine
+(`frames`, `fps`). If a file is missing entirely the engine falls back to a
+vector Fluton, so the game never shows an empty corridor.
 
-`fluton_logo.png` replaces the text wordmark in the menu. If it is missing the
-menu falls back to the styled "FLUTON JUMP" text, so the page never looks broken.
+## Optional wordmark
 
-## Making sheets from a single mascot image
-
-Any sprite tool works (Aseprite, Photoshop, TexturePacker). Free path:
-<https://www.piskelapp.com> → import your mascot → duplicate/pose frames →
-*Export → Horizontal sprite sheet*. Keep the transparent background.
+`fluton_logo.png` — transparent PNG, max ~320 × 132 px. If it is absent the menu
+falls back to the type-set FLUTON / CLIMB lockup.

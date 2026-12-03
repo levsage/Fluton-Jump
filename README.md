@@ -1,114 +1,117 @@
-<div align="center">
+# FLUTON CLIMB
 
-# FLUTON JUMP
+An endless one-tap wall climb, starring **Fluton** — the tuxedo cat from the
+character sheet, artwork used exactly as drawn.
 
-**An endless 2D vertical climber.** Leap between neon walls as Fluton the
-tuxedo cat, dodge glitch traps, hoard coins and climb for height.
+**Play:** https://fluton-jump.vercel.app
 
-![single file](https://img.shields.io/badge/build-none%20needed-6ef2c4)
-![deps](https://img.shields.io/badge/runtime%20deps-0-9d8bff)
-![size](https://img.shields.io/badge/index.html-96%20kB-ff7ba8)
-![license](https://img.shields.io/badge/license-MIT-ffd166)
-
-**▶ Play: [fluton-jump.vercel.app](https://fluton-jump.vercel.app)**
-
-</div>
+![Fluton](assets/fluton_front.png)
 
 ---
 
-## Play it
+## How it plays
 
-```bash
-git clone https://github.com/levsage/Fluton-Jump.git
-cd Fluton-Jump
-# just open the file…
-open index.html        # macOS  (or: xdg-open / double-click)
+| Input | What happens |
+| --- | --- |
+| Tap / click anywhere, `Space`, `↑`, `W`, `A`, `D`, `←`, `→` | Leap to the opposite wall |
+| Same input **in mid-air** | **Dash** — finishes the crossing instantly and slashes guards + blades out of the air (once per leap) |
+| `P` / `Esc` | Pause (also auto-pauses when you switch tabs) |
+| `M` | Mute |
 
-# …or serve the folder (needed only if you add your own sprite sheets)
-python3 -m http.server 8000   # -> http://localhost:8000
+Fluton climbs on his own, so the whole game is *when* you tap:
+
+- **Spikes** line stretches of a wall and can never be slashed — be on the other wall when they pass.
+- **Lanterns** and **balconies** jut out of the stone; a dash does not clear them.
+- **Guards** patrol a stretch of wall. Running into one ends the run; a dash cuts them down.
+- **Blades** drop from above, spinning. A crimson arrow at the top of the screen warns you before one falls down the middle lane.
+- **Coins** sit in arcs across the corridor and hug the walls — some are only reachable if you leap at the right moment.
+- **Scrolls** give a one-hit shield. **Paper kites** carry you up a free ride.
+- Height in **metres** is the score. A dashed crimson line marks your personal best, so you can see the moment you pass it.
+
+Difficulty ramps with altitude: the climb speeds up and the gaps tighten.
+Easy / Normal / Hard change the starting speed, the ramp and the hazard density.
+
+---
+
+## One file, no build
+
+`index.html` is the whole game — markup, styles and engine, no runtime
+dependencies, no bundler. Open it and it runs.
+
+Inside, the script is split into labelled sections:
+
+```
+1  CONFIG      tunables, levels, palette, storage keys
+2  UTIL        clamp / lerp / random / storage
+3  AUDIO       tiny WebAudio synth (leap, dash, coin, shield, kite, hit)
+4  STORAGE     Leaderboard — async list() / submit(), swap for Firestore
+5  INPUT       one tap, anywhere
+6  FX          particles + score floaters
+7  FLUTON      sprite strips cut from the character sheet (+ vector fallback)
+8  WORLD       hazard generation, patrols, blades, collision
+9  PLAYER      auto-climb, leap, dash, shield, kite
+10 RENDERER    sky, tower, hazards, character, HUD paint
+11 GAME        state machine, 120 Hz sub-stepped loop
+12 UI          screens, HUD, leaderboard
+13 BOOT
 ```
 
-No install, no build step, no dependencies. One HTML file with the whole game
-in it, a canvas, and a WebAudio synth for sound.
+`window.FLUTON` exposes the internals for debugging (`FLUTON.Game.world`, …).
 
-## How to play
+---
 
-| Action | Keyboard | Touch |
+## The character
+
+`assets/` holds sprite strips cut straight out of the supplied sheet — Fluton
+in his black tailcoat, white dress shirt, white bow tie, white gloves and the
+white glyph on his forehead. Nothing about him was redrawn or recoloured.
+
+| File | Frames | Used for |
 | --- | --- | --- |
-| Climb the wall you are on | Hold `→` on the right wall / `←` on the left | Hold that side of the screen |
-| Leap across the corridor | Tap the opposite direction | Tap the opposite half |
-| Pause | `P` / `Esc` | ❚❚ button |
-| Mute | `M` | 🔊 button |
+| `fluton_climb.png` | 4 | clinging to a wall |
+| `fluton_jump.png` | 2 | mid-leap and dash |
+| `fluton_fall.png` | 2 | back view (falling / kite) |
+| `fluton_front.png` | 2 | front view (kite, menu) |
 
-Release and the cat slides down — keep holding to keep climbing.
+Strips are one row, equal-width frames, transparent PNG (see
+`assets/README.md`). If a file is missing the engine falls back to a vector
+Fluton so the corridor is never empty.
 
-- **Height (metres)** is your score; **coins** are counted on the board.
-- **Traps:** wall spikes, spinning saws, floating glitch shards, falling glitch
-  blocks. They start after a short grace period and thicken with altitude.
-- **The void** rises from below and ends the run.
-- **Levels:** Easy / Normal / Hard change the starting speed, the difficulty
-  ramp and the hazard density.
+The world is deliberately paper-light: the cat is ink-black, so he needs a pale
+sky to read against. Hazards carry the only saturated colour — crimson spikes
+and blades, amber lanterns, gold coins.
 
-## Your art: drop these in `assets/`
+---
 
-The game ships with a built-in vector Fluton, so it is complete as-is. Add these
-PNGs and it uses them instead — no code changes:
+## Leaderboard
 
-```
-assets/
-├── fluton_logo.png     menu logo (transparent, wide)
-├── fluton_idle.png     6 frames, horizontal strip
-├── fluton_run.png      8 frames, horizontal strip
-├── fluton_jump.png     4 frames, horizontal strip
-├── fluton_fall.png     4 frames, horizontal strip
-└── fluton_hit.png      5 frames, horizontal strip
-```
-
-Same-size frames, one row, transparent background, character facing right.
-Full details, strip rules and a free tool: [`assets/README.md`](assets/README.md).
-
-## Code map
-
-Everything lives in `index.html`, in clearly labelled sections:
-
-```
-CONFIG              every tunable number (gravity, speeds, spacing, ramp)
-UTIL                clamp/lerp/rand + a safe localStorage wrapper
-ASSETS              sprite-sheet + logo loader with graceful fallbacks
-AUDIO               WebAudio jump / coin / hit synth, mute toggle
-STORAGE/LEADERBOARD async list()/submit() — swap in Firebase or Mongo here
-INPUT               keyboard, pointer halves, touch zones, hold-to-climb
-PARTICLES           coin bursts, dust, score floaters
-PLAYER              wall-attach physics, climb/slide, animation states
-WORLD               spawner, hazards, coins, camera, rising void
-RENDERER            walls, parallax, traps, character, FX
-GAME                state machine + fixed-timestep loop
-UI                  menus, HUD, leaderboard, game over
-BOOT                asset load then start
-```
-
-**Swapping the leaderboard backend** — `LocalLeaderboard` is the only class the
-game talks to, and it is already async:
+`LocalLeaderboard` stores the top 10 in `localStorage` behind
+`async list() / submit()`. To go global, replace the class with a Firestore (or
+any REST) implementation — nothing else in the game changes:
 
 ```js
 class FirestoreLeaderboard {
-  async list() { /* top 10 by height */ }
-  async submit(entry) { /* add + return rank */ }
+  constructor(db) { this.db = db; }
+  async list() {
+    const snap = await this.db.collection('scores').orderBy('height', 'desc').limit(10).get();
+    return snap.docs.map((d) => d.data());
+  }
+  async submit(entry) {
+    await this.db.collection('scores').add({ ...entry, date: Date.now() });
+    return { rank: null, entry };
+  }
 }
 ```
 
-Point `Leaderboard` at it and nothing else changes (a sketch is in the file).
+---
 
-## Deploying
+## Dev notes
 
-Static site — `vercel.json` only adds caching headers. Any host works:
+- Deployed as a static site on Vercel; `vercel.json` sets `cleanUrls`, long-lived
+  caching for `/assets/*` and revalidation for `index.html`.
+- `legacy/v1/` keeps the previous Vite build of the older game. It is not deployed
+  and not linked from anywhere.
+- Source of the strips lives in `build/make_sprites.py` (crop → transparent →
+  strip). Regenerate with `python3 build/make_sprites.py`.
 
-```bash
-vercel --prod          # or connect the repo; output is ./ (no build command)
-```
-
-## Notes
-
-- `legacy/v1/` holds an earlier, unrelated Vite/Canvas climber (kept for
-  reference, not deployed). The site root is this single-file game.
-- Created by **@lebsageai**. MIT licensed.
+Created by [@lebsageai](https://github.com/lebsageai).
