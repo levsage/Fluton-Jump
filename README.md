@@ -22,8 +22,8 @@ mind the bombs.
 | `P` / `Esc` | Pause (also auto-pauses when you switch tabs) |
 | `M` | Mute |
 
-- **Fluton** is 10 points. **A hard hat** takes two hits and pays 25.
-  The **golden cat** (same suit, crown and gold fur) pays 50 but ducks quickly.
+- **A cat** is 10 points. The **golden cat** — same artwork, with a crown and
+  gold fur — pays 50 but ducks quickly.
 - **Bombs** cost 20 points and break your chain — look before you tap.
 - **Combos:** every third hit in a chain raises the multiplier (x1.5, x2, x2.5,
   up to x3). Let one cat escape, or bonk an empty hole, and the chain resets.
@@ -42,24 +42,23 @@ your mode best. Bests are kept per mode, and there's a local top-10.
 The character is **your artwork**: the cat with the checkered bow tie, used
 exactly as drawn. Your PNG already carried a clean alpha channel, so there is no
 keying, no redraw and no repaint — just a downscale to game size (480 px wide,
-31 KB WebP) and an inline into the page. The same bitmap is the menu mascot in
-the bottom corner, so there is one drawing of the character and it is yours.
+31 KB WebP) inlined into the page.
 
-Layout was fitted around a head-and-paws cut-out rather than a standing body: he
-rises out of the mouth of the hole with his paws on the rim, and each cell is
-sized from the sprite so he fills his column without touching the row above.
+He is a head-and-paws bust, so the layout is fitted to that: he rises out of the
+mouth of the hole with his paws on the rim, and each cell is sized from the
+sprite so he fills his column without touching the row above.
 
-The variants build on the sprite and never replace it:
-- **normal** — the artwork as drawn.
+Two kinds of cat, plus the bomb:
+- **normal cat** — the artwork as drawn, 10 points.
 - **golden cat** — an amber tint baked offscreen (so nothing washes onto the
-  lawn), a small crown between the ears, and a sparkle.
-- **hard hat** — a hi-vis hat drawn on the crown of the head, sized from the
-  artwork so it clears both ears and sits just above the forehead emblem; the
-  second hit cracks it and dims the shine.
-- **bonk** — squash plus a flash on the sprite itself.
+  lawn), a small crown between the ears and a sparkle. Worth 50, but shy: it
+  ducks sooner.
+- **bomb** — dark shell with a lit fuse, -20 and it breaks your chain.
 
-The forehead mark is your logo: the stencil is extracted from the uploaded logo
-once, and the menu badge and favicon use the actual logo bitmap.
+The golden variant only adds to the sprite (tint + crown + sparkle); the drawing
+itself is never replaced. The forehead mark is your logo: the stencil is
+extracted from the uploaded logo once, and the menu badge and favicon use your
+actual logo bitmap.
 
 ## The look
 
@@ -68,7 +67,7 @@ and a mown lawn that runs off the bottom of the screen. Holes are soil rims with
 a dark throat — the cat rises out of the mouth and is cut off by the near rim, so
 he reads as coming out of the ground rather than floating. Everything is drawn
 from vectors plus two inlined images (your character, your logo); the whole game
-is one self-contained `index.html` (~132 KB) with no network calls.
+is one self-contained `index.html` (~128 KB) with no network calls.
 `window.WHACK` exposes the internals.
 
 Layout is measured from the viewport each resize: three columns of holes fill

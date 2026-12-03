@@ -269,34 +269,6 @@
         align-items: center;
         gap: 4px;
       }
-      /* Fluton peeks up out of the lawn in the bottom corner of the menu.
-         The wrapper is clipped so he can sit "in the ground" without adding
-         anything to the page height. */
-      .peekwrap {
-        position: fixed;
-        right: -4px;
-        bottom: 0;
-        width: clamp(104px, 26vw, 140px);
-        height: clamp(70px, 18vw, 96px);
-        overflow: hidden;
-        pointer-events: none;
-        filter: drop-shadow(0 10px 14px rgba(18, 48, 32, 0.3));
-      }
-      .peek {
-        position: absolute;
-        left: 0;
-        bottom: -4%;
-        width: 100%;
-        display: block;
-        animation: peekbob 3.4s ease-in-out infinite;
-      }
-      @keyframes peekbob {
-        0%, 100% { transform: translateY(0) rotate(-1.5deg); }
-        50% { transform: translateY(-9px) rotate(1.5deg); }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        .peek { animation: none; }
-      }
       .brand .mark {
         width: 64px;
         height: 64px;
@@ -638,10 +610,6 @@
           width: min(420px, 56vw);
           flex: 0 1 auto;
         }
-        #sMenu .peekwrap {
-          height: 52px;
-          width: 62px;
-        }
         #sMenu .credit {
           position: fixed;
           left: 16px;
@@ -651,10 +619,6 @@
       }
 
       @media (max-height: 640px) {
-        .peekwrap {
-          width: 84px;
-          height: 58px;
-        }
         .card {
           gap: 7px;
           padding: 11px;
@@ -685,10 +649,6 @@
         }
         .howto {
           font-size: 11.5px;
-        }
-        .peekwrap {
-          height: 50px;
-          width: 74px;
         }
       }
       @media (prefers-reduced-motion: reduce) {
@@ -736,7 +696,6 @@
 
       <!-- =============================== MENU ============================== -->
       <section id="sMenu" class="screen">
-        <div class="peekwrap"><img class="peek" alt="Fluton" /></div>
         <div class="brand">
           <div class="mark">
             <img src="data:image/png;base64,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" alt="Fluton logo" width="38" height="38" />
@@ -775,7 +734,7 @@
         <div class="howto">
           <p><b>Tap Fluton</b> before he ducks back into his hole. Every hit scores, and the faster you are, the more cats you get to bonk.</p>
           <p><b>Chain hits</b> to build a combo — every third hit raises the multiplier, up to x3. Let one escape and the chain resets.</p>
-          <p><b>A hard hat</b> takes two hits. The <span class="gold">golden cat</span> is worth 50 but ducks quickly. <span class="danger">Bombs</span> cost 20 — do not hit them.</p>
+          <p>The <span class="gold">golden cat</span> is worth 50 but ducks quickly. <span class="danger">Bombs</span> cost 20 — do not hit them.</p>
           <p>On a keyboard: <kbd>1</kbd>–<kbd>9</kbd> whack a hole, <kbd>Space</kbd> bonks the most urgent cat, <kbd>P</kbd> pauses, <kbd>M</kbd> mutes.</p>
         </div>
         <button class="btn ghost" id="btnHowBack" style="width: min(370px, 100%)">BACK</button>
@@ -830,7 +789,7 @@
     <script>
 /* =============================================================================
    WHACK-A-MOLE — a 60-second fairground reflex game on a 3x3 lawn.
-   Moles pop out of the nine holes, some are helmeted (need two hits), some are
+   Cats pop out of the nine holes, some are golden (worth more), some are
    bombs. Hit them before they duck, chain hits for a combo, beat your best.
 
    Single IIFE, no dependencies, no build step. Sections:
@@ -858,10 +817,8 @@
     maxUp: 4, // simultaneous moles
     comboWindow: 1.05, // seconds to keep a chain alive
     goldChance: 0.07,
-    helmetChance: 0.22,
     bombChance: 0.13,
     moleScore: 10,
-    helmetScore: 25,
     goldScore: 50,
     bombPenalty: 20
   };
@@ -926,8 +883,6 @@
     mole: '#8a6242',
     moleLo: '#6b472c',
     moleBelly: '#d9b48c',
-    helmet: '#4a7fd0',
-    helmetLo: '#2f5896',
     fur: '#d9a76a',
     bomb: '#2b2f38',
     bombHi: '#4b5260',
@@ -1087,10 +1042,6 @@
       var step = Math.min(10, combo || 0);
       this.tone(300 * Math.pow(1.09, step), 0.1, 'square', 0.07, 180);
       this.noise(0.07, 0.05, 900);
-    },
-    helmet: function () {
-      this.tone(180, 0.09, 'sawtooth', 0.06, 120);
-      this.noise(0.05, 0.05, 700);
     },
     gold: function () {
       this.tone(990, 0.09, 'triangle', 0.06);
@@ -1401,8 +1352,7 @@
 
     /* FLUTON, the user's own artwork, popping up out of a hole.
        origin is the hole centre; y is how far he has risen, in art units.
-       options: kind (normal/gold/helmeted/bomb), gold, helmeted, helmetHit,
-                bomb, flash, t */
+       options: gold, bomb, dizzy, flash, t */
     mole: function (ctx, x, y, s, o) {
       ctx.save();
       ctx.translate(x, y);
@@ -1504,51 +1454,6 @@
         ctx.fillStyle = '#fff6cc';
         star(ctx, W * 0.34, top + H * 0.16, W * 0.035 + sp * 2, 4);
         ctx.globalAlpha = 1;
-      }
-
-      // ---- hard hat: two hits, hi-vis orange, brim tucked over his ears ----
-      if (o.helmeted) {
-        var hat = o.helmetHit ? '#c8791b' : '#f0921f';
-        var hatLo = o.helmetHit ? '#96560f' : '#c9761a';
-        var hw = W * 0.2;                 // half width of the crown
-        var top0 = top + H * 0.038;       // on the skull, between the ears
-        var base = top0 + H * 0.115;      // brim just above the emblem
-        ctx.fillStyle = hat;
-        ctx.beginPath();
-        ctx.moveTo(-hw, base);
-        ctx.lineTo(-hw, top0 + H * 0.03);
-        ctx.quadraticCurveTo(-hw, top0, 0, top0);
-        ctx.quadraticCurveTo(hw, top0, hw, top0 + H * 0.03);
-        ctx.lineTo(hw, base);
-        ctx.closePath();
-        ctx.fill();
-        // ridge + brim
-        ctx.fillStyle = hatLo;
-        ctx.beginPath();
-        ctx.moveTo(-hw * 0.16, top0 + H * 0.004);
-        ctx.quadraticCurveTo(0, top0 - H * 0.02, hw * 0.16, top0 + H * 0.004);
-        ctx.lineTo(hw * 0.16, base);
-        ctx.lineTo(-hw * 0.16, base);
-        ctx.closePath();
-        ctx.fill();
-        ctx.beginPath();
-        ctx.ellipse(0, base, hw * 1.16, H * 0.026, 0, 0, TAU);
-        ctx.fill();
-        // shine
-        ctx.fillStyle = 'rgba(255,255,255,0.42)';
-        ctx.beginPath();
-        ctx.ellipse(-hw * 0.5, top0 + H * 0.045, hw * 0.24, H * 0.016, -0.35, 0, TAU);
-        ctx.fill();
-        if (o.helmetHit) {
-          ctx.strokeStyle = 'rgba(52,26,6,0.8)';
-          ctx.lineWidth = 2.4;
-          ctx.beginPath();
-          ctx.moveTo(hw * 0.5, top0 + H * 0.01);
-          ctx.lineTo(hw * 0.2, base - H * 0.02);
-          ctx.lineTo(hw * 0.52, base);
-          ctx.lineTo(hw * 0.24, base + H * 0.02);
-          ctx.stroke();
-        }
       }
 
       // ---- dizzy: little tweeting birds over his head ----
@@ -1669,7 +1574,7 @@
     this.t = 0; // time in the current state
     this.life = 1; // how long it stays up
     this.rise = 0; // 0..1 how far out of the hole
-    this.kind = 'normal'; // normal | helmeted | gold | bomb
+    this.kind = 'normal'; // normal | gold | bomb
     this.hits = 0;
     this.dizzy = false;
     this.flash = 0;
@@ -1788,17 +1693,13 @@
     m.t = 0;
     var r = Math.random();
     var bombChance = CFG.bombChance * lerp(0.6, 1.5, this.ramp) * (this.mode.time === 0 ? 1.2 : 1);
-    var helmetChance = CFG.helmetChance * lerp(0.7, 1.5, this.ramp);
+    // two kinds of cat only: normal and golden (the hard hat is retired)
     if (r < bombChance) m.kind = 'bomb';
     else if (r < bombChance + CFG.goldChance) m.kind = 'gold';
-    else if (r < bombChance + CFG.goldChance + helmetChance) {
-      m.kind = 'helmeted';
-      m.hits = 0;
-    } else m.kind = 'normal';
+    else m.kind = 'normal';
     var base = lerp(CFG.popStart, CFG.popEnd, this.ramp) / this.speed();
     m.life = m.kind === 'bomb' ? base * 1.1 : base * rand(0.88, 1.25);
-    if (m.kind === 'gold') m.life *= 0.8; // gold moles are shy
-    if (m.kind === 'helmeted') m.life *= 1.35;
+    if (m.kind === 'gold') m.life *= 0.8; // the golden cat is shy
   };
 
   /** returns a result object describing what the hit did */
@@ -1814,14 +1715,6 @@
       Sound.bomb();
       return { type: 'bomb', x: m.hole.x, y: m.hole.y };
     }
-    if (m.kind === 'helmeted' && m.hits === 0) {
-      m.hits = 1;
-      m.flash = 0.6;
-      Sound.helmet();
-      m.life = Math.max(m.life, m.t + 0.55); // give a beat to land the second hit
-      m.state = 'up';
-      return { type: 'helmet', x: m.hole.x, y: m.hole.y };
-    }
     // a clean hit
     this.hits += 1;
     this.combo += 1;
@@ -1829,7 +1722,7 @@
     this.maxCombo = Math.max(this.maxCombo, this.combo);
     // every third hit in the chain raises the payout, up to x3
     var mult = 1 + Math.min(4, Math.floor(this.combo / 3)) * 0.5;
-    var base = m.kind === 'gold' ? CFG.goldScore : m.kind === 'helmeted' ? CFG.helmetScore : CFG.moleScore;
+    var base = m.kind === 'gold' ? CFG.goldScore : CFG.moleScore;
     var gain = Math.round(base * mult);
     this.score += gain;
     if (m.kind === 'gold') {
@@ -2192,8 +2085,6 @@
         var y = h.y + h.h * 0.06 - ease(m.rise) * (h.h * 0.28 + this.moleScale * 8);
         Art.mole(ctx, h.x, y, this.moleScale, {
           t: game.time,
-          helmeted: m.kind === 'helmeted',
-          helmetHit: m.hits > 0,
           gold: m.kind === 'gold',
           bomb: m.kind === 'bomb',
           dizzy: m.dizzy,
@@ -2201,17 +2092,6 @@
         });
         ctx.restore();
 
-        // health pip for a helmeted mole
-        if (m.kind === 'helmeted' && m.state === 'up' && m.hits === 0) {
-          ctx.fillStyle = 'rgba(24,40,32,0.4)';
-          rr(ctx, h.x - 16, h.y + h.h * 0.56, 32, 7, 4);
-          ctx.fill();
-        }
-        if (m.kind === 'helmeted' && m.state === 'up' && m.hits === 1) {
-          ctx.fillStyle = '#f0921f';
-          rr(ctx, h.x - 16, h.y + h.h * 0.56, 32, 7, 4);
-          ctx.fill();
-        }
       }
     },
 
@@ -2307,10 +2187,6 @@
         this.fx.ring(h.x, h.y - 40, PAL.red, 14);
         this.fx.shake = 1;
         this.fx.float(h.x, h.y - 80, '-' + CFG.bombPenalty, PAL.red, true);
-      } else if (res.type === 'helmet') {
-        this.fx.burst(h.x, h.y - 50, '#f0921f', 10, 220);
-        this.fx.ring(h.x, h.y - 50, '#c9761a', 8);
-        this.fx.float(h.x, h.y - 84, 'AGAIN!', '#f0921f', true);
       } else if (res.type === 'gold') {
         this.fx.burst(h.x, h.y - 60, PAL.gold, 22, 360);
         this.fx.ring(h.x, h.y - 60, PAL.gold, 12);
