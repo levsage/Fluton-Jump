@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
+    />
+    <title>Fluton Jump — a floaty sky climber</title>
+    <meta
+      name="description"
+      content="Fluton Jump: bounce up an endless sky of cloud platforms as Fluton, grab fluton orbs, dodge soot mites and chase your best altitude. Free, offline-ready, no login."
+    />
+    <meta name="theme-color" content="#0b1030" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta property="og:title" content="Fluton Jump" />
+    <meta
+      property="og:description"
+      content="Bounce up an endless sky of cloud platforms as Fluton. Collect orbs, dodge soot mites, chase your best altitude."
+    />
+    <meta property="og:type" content="website" />
+    <link rel="stylesheet" href="./src/styles/main.css" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="stage" aria-label="Fluton Jump game canvas" role="img"></canvas>
+
+      <!-- Vignette + scanline flourish -->
+      <div class="frame-glow" aria-hidden="true"></div>
+
+      <div id="ui" class="ui-root"></div>
+
+      <div class="rotate-hint" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+          <path
+            d="M4 9a8 8 0 0 1 13.7-5.7L20 5.6M20 15a8 8 0 0 1-13.7 5.7L4 18.4"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+        </svg>
+        Fluton is built for portrait — rotate for the full sky
+      </div>
+
+      <noscript>
+        <div class="noscript">Fluton Jump needs JavaScript to fly. Please enable it.</div>
+      </noscript>
+    </div>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,17 @@
+node_modules/
+dist/
+coverage/
+.DS_Store
+*.log
+.env
+.env.local
+.vercel
+.vite/
+
+# local verification artifacts
+.shots/
+
+
+# CI workflow is kept out of history until the push token has  scope
+# (see CONTRIBUTING: add scope or add the file through the GitHub UI).
+

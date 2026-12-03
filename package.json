@@ -1,0 +1,52 @@
+{
+  "name": "fluton-jump",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Fluton Jump \u2014 a floaty vertical climber starring Fluton, a glowing sky-puff. Bounce up infinite cloud platforms, collect flutons, dodge soot mites.",
+  "license": "MIT",
+  "author": "levsage",
+  "homepage": "https://fluton-jump.vercel.app",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/levsage/Fluton-Jump.git"
+  },
+  "bugs": {
+    "url": "https://github.com/levsage/Fluton-Jump/issues"
+  },
+  "keywords": [
+    "game",
+    "html5",
+    "canvas",
+    "platformer",
+    "doodle-jump",
+    "vertical-climber",
+    "pwa",
+    "fluton"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "icons": "node tools/render-icons.mjs",
+    "check": "npm run lint && npm run format:check && npm run test && npm run build"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.16.0",
+    "eslint": "^9.16.0",
+    "eslint-config-prettier": "^9.1.0",
+    "globals": "^15.13.0",
+    "prettier": "^3.4.2",
+    "vite": "^6.0.5",
+    "vitest": "^2.1.8"
+  }
+}
