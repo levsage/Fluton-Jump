@@ -213,15 +213,16 @@
         align-items: center;
         gap: 7px;
       }
+      /* the point bar rides with the points, inside the band */
       .pbar {
         position: absolute;
-        left: 12px;
-        right: 12px;
-        top: calc(var(--band-h) + 5px);
+        left: 50%;
+        transform: translateX(-50%);
+        top: calc(8px + var(--safe-t) + 92px);
+        width: 96px;
         height: 4px;
         border-radius: 3px;
-        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06);
-        background: rgba(255, 255, 255, 0.1);
+        background: rgba(255, 255, 255, 0.12);
         overflow: hidden;
       }
       .pbar i {
@@ -1637,17 +1638,6 @@
         ctx.fillStyle = fold;
         ctx.fillRect(fx - fw, 0, fw * 2, bandH + 26);
       }
-      var dr = bandH * 0.44;
-      Art.disc(ctx, w * 0.125, bandH * 0.66, dr, 1);
-      Art.disc(ctx, w - w * 0.125, bandH * 0.66, dr, -1);
-      // the stage lip: a chrome hairline where the band meets the lawn
-      var lip = ctx.createLinearGradient(0, bandH, w, bandH);
-      lip.addColorStop(0, 'rgba(255,255,255,0.05)');
-      lip.addColorStop(0.28, 'rgba(255,255,255,0.5)');
-      lip.addColorStop(0.72, 'rgba(255,255,255,0.5)');
-      lip.addColorStop(1, 'rgba(255,255,255,0.05)');
-      ctx.fillStyle = lip;
-      ctx.fillRect(0, bandH - 1, w, 1.4);
       ctx.restore();
       }
 
