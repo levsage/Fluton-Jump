@@ -22,7 +22,7 @@
         --line: rgba(255, 255, 255, 0.14);
         --shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
         --chrome: linear-gradient(180deg, #ffffff 0%, #dedede 42%, #a9abaf 58%, #f2f2f2 100%);
-        --band-h: clamp(104px, 21vh, 190px);
+        --band-h: clamp(132px, 23vh, 205px);
         --font: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
         --mono: ui-monospace, 'SF Mono', 'Roboto Mono', Menlo, monospace;
         --safe-t: env(safe-area-inset-top, 0px);
@@ -207,14 +207,11 @@
         color: #fff;
         justify-content: center;
       }
-      .scorepill {
-        min-width: 74px;
-        padding-left: 14px;
-        padding-right: 14px;
+      .scorepill,
+      .timepill {
+        width: 100%;
       }
-      .bbar.right .timepill {
-        margin-right: 90px;
-      }
+
       .points {
         display: flex;
         align-items: center;
@@ -224,7 +221,7 @@
          score on the left, time on the right */
       .bbar {
         position: absolute;
-        top: calc(8px + var(--safe-t));
+        top: calc(8px + var(--safe-t) + 48px);
         width: min(46%, 200px);
         display: flex;
         flex-direction: column;
@@ -235,7 +232,13 @@
       }
       .bbar.right {
         right: 10px;
-        align-items: flex-end;
+      }
+      .bbar.left,
+      .bbar.right {
+        align-items: stretch;
+      }
+      .bbar.right .lbl {
+        text-align: right;
       }
       .bbar .lbl {
         font-size: 8px;
@@ -2283,7 +2286,7 @@
       this.canvas.style.height = vh + 'px';
 
       // fit a 3-column lawn into the space left after the HUD
-      this.bandH = Game.state === 'menu' ? 0 : Math.max(104, Math.min(vh * 0.21, 190));
+      this.bandH = Game.state === 'menu' ? 0 : Math.max(132, Math.min(vh * 0.23, 205));
       var top = Math.max(this.bandH + 26, clamp(vh * 0.2, 104, 210));
       var bottom = 18;
       var availW = vw - 20;
@@ -2885,7 +2888,7 @@
       if (this.el.hud) this.el.hud.classList.toggle('hide', !on);
       document.body.classList.toggle('inround', !!on);
       document.body.classList.toggle('inmenu', !on);
-      Render.bandH = on ? Math.max(104, Math.min(window.innerHeight * 0.21, 190)) : 0;
+      Render.bandH = on ? Math.max(132, Math.min(window.innerHeight * 0.23, 205)) : 0;
       Render.resize();
     },
     score: function (v, force) {
