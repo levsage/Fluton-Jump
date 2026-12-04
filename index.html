@@ -130,6 +130,7 @@
         left: 10px;
         right: 10px;
         top: calc(8px + var(--safe-t));
+        z-index: 2;
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -197,14 +198,22 @@
         gap: 8px;
         margin-left: auto;
       }
-      /* points left, timer right — one line, same height */
+      /* the number sits right above its bar, left and right columns */
       .scorepill,
       .timepill {
-        height: 42px;
+        height: 40px;
         box-sizing: border-box;
+        margin: 0;
+        color: #fff;
+        justify-content: center;
       }
-      .timepill {
-        margin-left: auto;
+      .scorepill {
+        min-width: 74px;
+        padding-left: 14px;
+        padding-right: 14px;
+      }
+      .bbar.right .timepill {
+        margin-right: 90px;
       }
       .points {
         display: flex;
@@ -215,11 +224,11 @@
          score on the left, time on the right */
       .bbar {
         position: absolute;
-        top: calc(var(--band-h) - 54px);
+        top: calc(8px + var(--safe-t));
         width: min(46%, 200px);
         display: flex;
         flex-direction: column;
-        gap: 5px;
+        gap: 6px;
       }
       .bbar.left {
         left: 10px;
@@ -228,7 +237,7 @@
         right: 10px;
         align-items: flex-end;
       }
-      .bbar span {
+      .bbar .lbl {
         font-size: 8px;
         font-weight: 900;
         letter-spacing: 0.22em;
@@ -821,12 +830,7 @@
       <!-- ================================ HUD ============================== -->
       <div id="hud" class="hud hide">
         <div class="bar">
-          <div class="points">
-            <div class="pill scorepill" id="hudScore">0</div>
-            <span class="combo" id="comboWrap"><span id="hudCombo"></span></span>
-          </div>
           <div class="right">
-            <div class="pill timepill" id="timeWrap"><span id="hudTime">60</span></div>
             <button class="iconbtn" id="btnMute" aria-label="Sound">
               <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
                 <path d="M4 9h3l4-3v12l-4-3H4z" fill="currentColor" />
@@ -843,11 +847,13 @@
           </div>
         </div>
         <div class="bbar left">
-          <span>SCORE</span>
+          <div class="pill scorepill" id="hudScore">0</div>
+          <span class="lbl">SCORE</span>
           <div class="track"><i id="scoreBar"></i></div>
         </div>
         <div class="bbar right">
-          <span>TIME</span>
+          <div class="pill timepill" id="timeWrap"><span id="hudTime">60</span></div>
+          <span class="lbl">TIME</span>
           <div class="track"><i id="timeBar"></i></div>
         </div>
         <div class="bestline" id="hudBest"></div>
@@ -2893,8 +2899,8 @@
     combo: function (c) {
       if (c === this.lastCombo) return;
       this.lastCombo = c;
-      this.el.combo.textContent = c > 1 ? 'x' + c : '';
-      this.el.comboWrap.classList.toggle('on', c > 1);
+      if (this.el.combo) this.el.combo.textContent = c > 1 ? 'x' + c : '';
+      if (this.el.comboWrap) this.el.comboWrap.classList.toggle('on', c > 1);
       this.el.hud.classList.toggle('hot', c >= 8);
     },
     /* the time meter in the band */
