@@ -211,27 +211,48 @@
         align-items: center;
         gap: 7px;
       }
-      /* the point bar rides under the points, inside the band */
-      .pbar {
+      /* the two meters live in the empty lower half of the band:
+         score on the left, time on the right */
+      .bbar {
         position: absolute;
+        top: calc(var(--band-h) - 54px);
+        width: min(46%, 200px);
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+      .bbar.left {
         left: 10px;
-        width: 96px;
-        top: calc(8px + var(--safe-t) + 46px);
-        height: 4px;
-        border-radius: 3px;
-        background: rgba(255, 255, 255, 0.12);
+      }
+      .bbar.right {
+        right: 10px;
+        align-items: flex-end;
+      }
+      .bbar span {
+        font-size: 8px;
+        font-weight: 900;
+        letter-spacing: 0.22em;
+        color: rgba(255, 255, 255, 0.55);
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+      }
+      .bbar .track {
+        width: 100%;
+        height: 7px;
+        border-radius: 4px;
+        background: rgba(255, 255, 255, 0.1);
+        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
         overflow: hidden;
       }
-      .pbar i {
+      .bbar i {
         display: block;
         height: 100%;
-        width: 100%;
-        border-radius: 3px;
-        background: linear-gradient(90deg, #ffffff, #c3c6cb 60%, #8f9298);
-        transition: width 240ms linear;
+        width: 0%;
+        border-radius: 4px;
+        background: linear-gradient(90deg, #ffffff, #c9ccd2 60%, #969aa0);
+        transition: width 220ms linear;
       }
-      .pbar.low i {
-        background: linear-gradient(90deg, #ff8a72, #d3371f);
+      .bbar.low i {
+        background: linear-gradient(90deg, #ff9a83, #d3371f);
       }
       .timepill {
         font-family: var(--mono);
@@ -821,7 +842,14 @@
             </button>
           </div>
         </div>
-        <div class="pbar" aria-hidden="true"><i id="timeBar"></i></div>
+        <div class="bbar left">
+          <span>SCORE</span>
+          <div class="track"><i id="scoreBar"></i></div>
+        </div>
+        <div class="bbar right">
+          <span>TIME</span>
+          <div class="track"><i id="timeBar"></i></div>
+        </div>
         <div class="bestline" id="hudBest"></div>
       </div>
 
@@ -2660,6 +2688,7 @@
       var f = this.field;
       if (!f) return;
       UI.score(f.score, force);
+      UI.scoreBar(f.score, Bests.get('classic'));
       UI.combo(f.combo);
       UI.time(this.clock, (MODES[this.mode] || MODES.classic).time === 0);
     },
@@ -2868,12 +2897,21 @@
       this.el.comboWrap.classList.toggle('on', c > 1);
       this.el.hud.classList.toggle('hot', c >= 8);
     },
+    /* the time meter in the band */
     timeBar: function (t, total) {
       var el = document.getElementById('timeBar');
       if (!el) return;
       var pct = total ? clamp(t / total, 0, 1) * 100 : 100;
       el.style.width = pct.toFixed(2) + '%';
       el.parentNode.classList.toggle('low', t <= 10);
+    },
+    /* the score meter in the band: how far this round has got toward the best */
+    scoreBar: function (score, best) {
+      var el = document.getElementById('scoreBar');
+      if (!el) return;
+      var goal = Math.max(best || 0, 300, Math.ceil((score + 1) / 300) * 300);
+      var pct = clamp(score / goal, 0, 1) * 100;
+      el.style.width = pct.toFixed(2) + '%';
     },
     time: function (t, endless) {
       if (endless) {
