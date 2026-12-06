@@ -1,16 +1,3 @@
 node_modules/
-dist/
-coverage/
-.vercel/
-.vite/
-.DS_Store
-*.log
-.env
-.env.local
-
-# legacy v1 (Vite app) build artefacts
-legacy/v1/node_modules/
-legacy/v1/dist/
-
-# CI workflow stays out until the push token has `workflow` scope
-.github/workflows/
+.wlb*.mjs
+dbg.mjs

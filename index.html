@@ -669,7 +669,7 @@
       }
       ul.board li {
         display: grid;
-        grid-template-columns: 22px 1fr auto 44px;
+        grid-template-columns: 22px 1fr 56px;
         gap: 8px;
         align-items: center;
         background: var(--paper);
@@ -692,12 +692,6 @@
         text-overflow: ellipsis;
         white-space: nowrap;
       }
-      ul.board .md {
-        font-size: 8.5px;
-        font-weight: 800;
-        letter-spacing: 0.08em;
-        color: var(--ink-soft);
-      }
       ul.board .sc {
         font-family: var(--mono);
         font-weight: 700;
@@ -709,6 +703,20 @@
         color: var(--ink-soft);
         font-weight: 600;
         padding: 22px 12px;
+      }
+
+      .boardNote {
+        width: min(370px, 100%);
+        margin: -4px 0 2px;
+        font-size: 9px;
+        font-weight: 800;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        text-align: center;
+        color: var(--ink-soft);
+      }
+      .boardNote.warn {
+        color: var(--red);
       }
 
       .howto {
@@ -935,6 +943,7 @@
       <section id="sBoard" class="screen hide">
         <h2 class="title">LEADERBOARD</h2>
         <p class="kicker">TEN BEST ROUNDS</p>
+        <p class="boardNote" id="boardNote">Global top 10 · live</p>
         <ul class="board" id="boardList"></ul>
         <button class="btn ghost" id="btnBoardBack" style="width: min(370px, 100%)">BACK</button>
       </section>
@@ -1398,28 +1407,108 @@
      4. STORE — best per mode + a top-10 board
      ====================================================================== */
   var Board = {
+    /* global board state ------------------------------------------------ */
+    API: '/api/leaderboard',
+    LIMIT: 10,
+    rows: store.get(SKEY.board, []) || [], // last known global top 10 (cache)
+    loading: false,
+    offline: false,
+    lastError: '',
+
     all: function () {
-      var rows = store.get(SKEY.board, []);
-      return Array.isArray(rows) ? rows.slice(0, 10) : [];
+      var rows = Array.isArray(this.rows) ? this.rows.slice(0, this.LIMIT) : [];
+      return rows;
     },
-    submit: function (row) {
+
+    cut: function () {
       var rows = this.all();
-      var entry = {
-        name: (row.name || 'PLAYER').slice(0, 12).toUpperCase(),
-        score: Math.max(0, Math.round(row.score)),
-        combo: Math.max(0, Math.round(row.combo)),
-        acc: Math.max(0, Math.round(row.acc)),
-        mode: row.mode,
-        at: Date.now()
+      return rows.length < this.LIMIT ? 0 : rows[rows.length - 1].score;
+    },
+
+    qualifies: function (score) {
+      return this.rows.length < this.LIMIT || score >= this.cut();
+    },
+
+    /* server round-trip -------------------------------------------------- */
+    load: function (cb) {
+      var self = this;
+      var done = function (ok, data) {
+        if (ok && data && Array.isArray(data.board)) {
+          self.rows = data.board.slice(0, self.LIMIT);
+          self.offline = false;
+          self.lastError = '';
+          store.set(SKEY.board, self.rows);
+        } else {
+          self.offline = true;
+        }
+        self.loading = false;
+        if (cb) cb(self.rows);
       };
-      rows.push(entry);
-      rows.sort(function (a, b) {
-        return b.score - a.score || b.combo - a.combo;
-      });
-      var top = rows.slice(0, 10);
-      store.set(SKEY.board, top);
-      var i = top.indexOf(entry);
-      return { rank: i < 0 ? null : i + 1, entry: entry };
+      this.loading = true;
+      var ctl = window.AbortController ? new AbortController() : null;
+      var timer = setTimeout(function () {
+        if (ctl) ctl.abort();
+      }, 6500);
+      fetch(this.API + '?cb=' + Date.now(), {
+        method: 'GET',
+        cache: 'no-store',
+        signal: ctl ? ctl.signal : undefined
+      })
+        .then(function (r) {
+          if (!r.ok) throw new Error('http ' + r.status);
+          return r.json();
+        })
+        .then(function (d) {
+          clearTimeout(timer);
+          done(true, d);
+        })
+        .catch(function (e) {
+          clearTimeout(timer);
+          self.lastError = String((e && e.message) || e);
+          done(false, null);
+        });
+    },
+
+    /* submit a finished round; only writes when it makes the top 10 ------ */
+    push: function (row, cb) {
+      var self = this;
+      var name = String(row.name || '').trim().slice(0, 12);
+      var score = Math.max(0, Math.round(row.score));
+      var body = { name: name, score: score, combo: row.combo, acc: row.acc, mode: row.mode };
+
+      if (!this.qualifies(score)) {
+        if (cb) cb({ qualified: false, rank: null, name: name || null, board: this.all() });
+        return;
+      }
+      var ctl = window.AbortController ? new AbortController() : null;
+      var timer = setTimeout(function () {
+        if (ctl) ctl.abort();
+      }, 9000);
+      fetch(this.API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: ctl ? ctl.signal : undefined
+      })
+        .then(function (r) {
+          if (!r.ok) throw new Error('http ' + r.status);
+          return r.json();
+        })
+        .then(function (d) {
+          clearTimeout(timer);
+          if (d && Array.isArray(d.board)) {
+            self.rows = d.board.slice(0, self.LIMIT);
+            self.offline = false;
+            store.set(SKEY.board, self.rows);
+          }
+          if (cb) cb(d || {});
+        })
+        .catch(function (e) {
+          clearTimeout(timer);
+          self.offline = true;
+          self.lastError = String((e && e.message) || e);
+          if (cb) cb({ qualified: false, rank: null, error: self.lastError, board: self.all() });
+        });
     }
   };
 
@@ -2696,7 +2785,7 @@
       } else {
         Sound.over();
       }
-      var res = Board.submit({ name: this.name || 'PLAYER', score: f.score, combo: f.maxCombo, acc: acc, mode: mode.name });
+      var self = this;
       this.result = {
         score: f.score,
         hits: hits,
@@ -2706,7 +2795,9 @@
         bombs: f.bombs,
         bestCombo: f.maxCombo,
         acc: acc,
-        rank: res.rank,
+        rank: null,
+        qualified: false,
+        boardName: this.name || '',
         isBest: isBest,
         best: Bests.get(this.mode),
         mode: mode,
@@ -2714,7 +2805,26 @@
       };
       this.state = 'over';
       UI.over(this.result);
+
+      // global top 10: only hits the network when the score makes the cut
+      Board.push(
+        {
+          name: this.name || '',
+          score: f.score,
+          combo: f.maxCombo,
+          acc: acc,
+          mode: mode.name
+        },
+        function (r) {
+          if (!self.result) return;
+          self.result.rank = r && r.rank ? r.rank : null;
+          self.result.qualified = !!(r && r.qualified);
+          self.result.boardName = (r && r.name) || self.result.boardName;
+          if (UI.el.oRank) UI.el.oRank.textContent = rankLabel(self.result);
+        }
+      );
     },
+
 
     syncHud: function (force) {
       var f = this.field;
@@ -2757,6 +2867,11 @@
   };
 
   /* --------------------------------------------------------------------- UI */
+  function rankLabel(res) {
+    if (res && res.rank) return '#' + res.rank;
+    return '—';
+  }
+
   var UI = {
     el: {},
     lastScore: -1,
@@ -2783,6 +2898,7 @@
         countdown: $('countdown'),
         name: $('nameInput'),
         boardList: $('boardList'),
+        boardNote: $('boardNote'),
         menuBest: $('menuBest'),
         // over card
         oKicker: $('oKicker'),
@@ -2799,6 +2915,7 @@
         mute: $('btnMute')
       };
 
+      Board.load();
       this.el.name.value = Game.name;
       this.el.name.addEventListener('input', function () {
         Game.name = UI.el.name.value.slice(0, 12);
@@ -2976,7 +3093,23 @@
       }
     },
     board: function () {
+      this.screen('board');
+      this.renderBoard();
+      var self = this;
+      Board.load(function () {
+        if (self.el.board && !self.el.board.classList.contains('hide')) self.renderBoard();
+      });
+    },
+    renderBoard: function () {
       var rows = Board.all();
+      if (this.el.boardNote) {
+        this.el.boardNote.textContent = Board.offline
+          ? 'Offline — showing the last board we saw.'
+          : Board.loading
+            ? 'Loading the global top 10…'
+            : 'Global top 10 · live';
+        this.el.boardNote.classList.toggle('warn', Board.offline);
+      }
       this.el.boardList.innerHTML = rows.length
         ? rows
             .map(function (r, i) {
@@ -2987,8 +3120,6 @@
                 (i + 1) +
                 '</span><span class="nm">' +
                 String(r.name).replace(/[<>&]/g, '') +
-                '</span><span class="md">' +
-                String(r.mode || '') +
                 '</span><span class="sc">' +
                 r.score +
                 '</span></li>'
@@ -2996,7 +3127,6 @@
             })
             .join('')
         : '<li class="empty">No scores yet — the first name on the board is yours.</li>';
-      this.screen('board');
     },
     over: function (res) {
       this.el.oKicker.textContent = res.aborted ? 'Round abandoned' : 'Time! · ' + res.mode.name;
@@ -3006,7 +3136,7 @@
       this.el.oAcc.textContent = res.acc + '%';
       this.el.oCombo.textContent = 'x' + res.bestCombo;
       this.el.oGolds.textContent = res.golds;
-      this.el.oRank.textContent = res.rank ? '#' + res.rank : '—';
+      this.el.oRank.textContent = rankLabel(res);
       this.el.oBest.textContent = res.best;
       this.hud(false);
       this.screen('over');
