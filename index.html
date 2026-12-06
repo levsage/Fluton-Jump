@@ -893,7 +893,7 @@
           </div>
         </div>
 
-        <p class="credit">Created by <b>@lebsageai</b></p>
+        <p class="credit">Created by <b>@levsageai</b></p>
       </section>
 
       <!-- ============================== HOW TO ============================= -->
@@ -985,7 +985,7 @@
     maxUp: 4, // simultaneous moles
     comboWindow: 1.05, // seconds to keep a chain alive
     goldChance: 0.07,
-    bombChance: 0.13,
+    bombChance: 0.18,
     moleScore: 10,
     goldScore: 50,
     bombPenalty: 20
@@ -2588,11 +2588,11 @@
         this.fx.float(h.x, h.y - 90, '+' + res.gain, PAL.gold, true);
         if (res.combo > 1) this.fx.float(h.x, h.y - 120, 'x' + res.combo, PAL.gold);
       } else if (res.type === 'hit') {
-        this.fx.burst(h.x, h.y - 50, PAL.moleBelly, 12, 260);
-        this.fx.ring(h.x, h.y - 50, '#ffffff', 8);
+        this.fx.burst(h.x, h.y - 50, PAL.goldLo, 12, 260);
+        this.fx.ring(h.x, h.y - 50, PAL.gold, 10);
         var my = h.y - Render.moleScale * 128;
-        this.fx.float(h.x, my, '+' + res.gain, PAL.cream, true);
-        if (res.mult > 1) this.fx.float(h.x, my - 26, 'x' + res.mult.toFixed(1), PAL.green);
+        this.fx.float(h.x, my, '+' + res.gain, PAL.gold, true);
+        if (res.mult > 1) this.fx.float(h.x, my - 26, 'x' + res.mult.toFixed(1), PAL.gold);
       }
       this.syncHud();
     },

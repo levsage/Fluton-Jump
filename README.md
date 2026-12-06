@@ -123,4 +123,4 @@ hole above it. The menu goes side-by-side in short landscape windows. Checked at
   - `legacy/v1/` — the original Vite build.
 - Static site on Vercel.
 
-Created by [@lebsageai](https://github.com/lebsageai).
+Created by **@levsageai**.
