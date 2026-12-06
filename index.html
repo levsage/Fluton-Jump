@@ -2796,6 +2796,7 @@
         bestCombo: f.maxCombo,
         acc: acc,
         rank: null,
+        pending: Board.qualifies(f.score),
         qualified: false,
         boardName: this.name || '',
         isBest: isBest,
@@ -2818,6 +2819,7 @@
         function (r) {
           if (!self.result) return;
           self.result.rank = r && r.rank ? r.rank : null;
+          self.result.pending = false;
           self.result.qualified = !!(r && r.qualified);
           self.result.boardName = (r && r.name) || self.result.boardName;
           if (UI.el.oRank) UI.el.oRank.textContent = rankLabel(self.result);
@@ -2869,6 +2871,7 @@
   /* --------------------------------------------------------------------- UI */
   function rankLabel(res) {
     if (res && res.rank) return '#' + res.rank;
+    if (res && res.pending) return '· · ·';
     return '—';
   }
 
