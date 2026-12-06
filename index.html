@@ -985,7 +985,7 @@
     maxUp: 4, // simultaneous moles
     comboWindow: 1.05, // seconds to keep a chain alive
     goldChance: 0.07,
-    bombChance: 0.18,
+    bombChance: 0.28,
     moleScore: 10,
     goldScore: 50,
     bombPenalty: 20
@@ -2072,7 +2072,7 @@
     m.state = 'rising';
     m.t = 0;
     var r = Math.random();
-    var bombChance = CFG.bombChance * lerp(0.6, 1.5, this.ramp) * (this.mode.time === 0 ? 1.2 : 1);
+    var bombChance = clamp(CFG.bombChance * lerp(0.68, 1.45, this.ramp) * (this.mode.time === 0 ? 1.15 : 1), 0, 0.45);
     // two kinds of cat only: normal and golden (the hard hat is retired)
     if (r < bombChance) m.kind = 'bomb';
     else if (r < bombChance + CFG.goldChance) m.kind = 'gold';
