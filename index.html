@@ -758,6 +758,20 @@
         color: var(--ink);
         font-weight: 800;
       }
+      .creditLink {
+        color: var(--ink);
+        font-weight: 800;
+        text-decoration: none;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.34);
+        padding-bottom: 1px;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .creditLink:focus-visible,
+      .creditLink:hover {
+        color: #fff;
+        border-bottom-color: var(--ink);
+        outline: none;
+      }
 
       /* landscape phones and short desktop windows: put the card beside the
          wordmark instead of trying to stack everything into 400 px */
@@ -899,7 +913,10 @@
           </div>
         </div>
 
-        <p class="credit">Created by <b>@levsageai</b></p>
+        <p class="credit">
+          Created by
+          <a class="creditLink" href="https://x.com/LevSageAI" target="_blank" rel="noopener noreferrer" aria-label="Created by LevSageAI on X">@LevSageAI</a>
+        </p>
       </section>
 
       <!-- ============================== HOW TO ============================= -->
