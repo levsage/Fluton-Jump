@@ -1429,6 +1429,11 @@
       return this.rows.length < this.LIMIT || score >= this.cut();
     },
 
+    // an abandoned or pointless round never touches the global board
+    willSubmit: function (score) {
+      return Math.round(score) > 0 && this.qualifies(score);
+    },
+
     /* server round-trip -------------------------------------------------- */
     load: function (cb) {
       var self = this;
@@ -1476,7 +1481,7 @@
       var score = Math.max(0, Math.round(row.score));
       var body = { name: name, score: score, combo: row.combo, acc: row.acc, mode: row.mode };
 
-      if (!this.qualifies(score)) {
+      if (!this.willSubmit(score)) {
         if (cb) cb({ qualified: false, rank: null, name: name || null, board: this.all() });
         return;
       }
@@ -2796,7 +2801,7 @@
         bestCombo: f.maxCombo,
         acc: acc,
         rank: null,
-        pending: Board.qualifies(f.score),
+        pending: Board.willSubmit(f.score),
         qualified: false,
         boardName: this.name || '',
         isBest: isBest,
