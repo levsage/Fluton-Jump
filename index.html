@@ -1416,8 +1416,26 @@
     lastError: '',
 
     all: function () {
-      var rows = Array.isArray(this.rows) ? this.rows.slice(0, this.LIMIT) : [];
-      return rows;
+      var rows = Array.isArray(this.rows) ? this.rows : [];
+      var best = {};
+      var list = [];
+      for (var i = 0; i < rows.length; i++) {
+        var r = rows[i];
+        var key = String(r.name || '').trim().toLowerCase();
+        var seen = best[key];
+        if (!seen) {
+          best[key] = r;
+          list.push(r);
+        } else if (r.score > seen.score) {
+          // same player, better round: replace the row in place
+          list[list.indexOf(seen)] = r;
+          best[key] = r;
+        }
+      }
+      list.sort(function (a, b) {
+        return b.score - a.score || b.combo - a.combo || a.at - b.at;
+      });
+      return list.slice(0, this.LIMIT);
     },
 
     cut: function () {
@@ -1432,6 +1450,27 @@
     // an abandoned or pointless round never touches the global board
     willSubmit: function (score) {
       return Math.round(score) > 0 && this.qualifies(score);
+    },
+
+    // the player's own row, if their name is already up there
+    own: function (name) {
+      var key = String(name || '').trim().toLowerCase();
+      if (!key) return null;
+      var rows = this.all();
+      for (var i = 0; i < rows.length; i++) {
+        if (String(rows[i].name || '').trim().toLowerCase() === key) return rows[i];
+      }
+      return null;
+    },
+
+    // ... and that row only changes when the new round is better
+    improves: function (name, score) {
+      var mine = this.own(name);
+      return !mine || Math.round(score) > mine.score;
+    },
+
+    submits: function (name, score) {
+      return this.willSubmit(score) && this.improves(name, score);
     },
 
     /* server round-trip -------------------------------------------------- */
@@ -1481,8 +1520,18 @@
       var score = Math.max(0, Math.round(row.score));
       var body = { name: name, score: score, combo: row.combo, acc: row.acc, mode: row.mode };
 
-      if (!this.willSubmit(score)) {
-        if (cb) cb({ qualified: false, rank: null, name: name || null, board: this.all() });
+      var mine = this.own(name);
+      if (!this.willSubmit(score) || (mine && score <= mine.score)) {
+        if (cb) {
+          cb({
+            qualified: false,
+            improved: false,
+            rank: mine ? this.all().indexOf(mine) + 1 : null,
+            name: (mine && mine.name) || name || null,
+            best: mine ? mine.score : null,
+            board: this.all()
+          });
+        }
         return;
       }
       var ctl = window.AbortController ? new AbortController() : null;
@@ -2801,7 +2850,7 @@
         bestCombo: f.maxCombo,
         acc: acc,
         rank: null,
-        pending: Board.willSubmit(f.score),
+        pending: Board.submits(this.name || '', f.score),
         qualified: false,
         boardName: this.name || '',
         isBest: isBest,
@@ -3138,6 +3187,7 @@
     },
     over: function (res) {
       this.el.oKicker.textContent = res.aborted ? 'Round abandoned' : 'Time! · ' + res.mode.name;
+      var mine = Board.own(Game.name || '');
       this.el.oScore.textContent = res.score;
       this.el.oNew.classList.toggle('hide', !res.isBest);
       this.el.oHits.textContent = res.hits;
@@ -3145,7 +3195,7 @@
       this.el.oCombo.textContent = 'x' + res.bestCombo;
       this.el.oGolds.textContent = res.golds;
       this.el.oRank.textContent = rankLabel(res);
-      this.el.oBest.textContent = res.best;
+      this.el.oBest.textContent = Math.max(res.best, mine ? mine.score : 0);
       this.hud(false);
       this.screen('over');
     }

@@ -123,9 +123,26 @@ function cleanName(raw) {
   return s;
 }
 
+// one row per player: the same name keeps only its best score
+function dedupe(board) {
+  const best = new Map();
+  for (const row of board) {
+    const key = String(row.name || '').trim().toLowerCase();
+    const prev = best.get(key);
+    if (
+      !prev ||
+      row.score > prev.score ||
+      (row.score === prev.score && (row.combo || 0) > (prev.combo || 0))
+    ) {
+      // keep the older timestamp when it is a tie so ordering stays stable
+      best.set(key, prev && prev.score === row.score ? { ...row, at: prev.at } : row);
+    }
+  }
+  return Array.from(best.values());
+}
+
 function sortBoard(board) {
-  return board
-    .slice()
+  return dedupe(board)
     .sort((a, b) => b.score - a.score || b.combo - a.combo || a.at - b.at)
     .slice(0, TOP);
 }
@@ -147,7 +164,7 @@ module.exports = async function handler(req, res) {
     return json(
       res,
       200,
-      { board: data.board, players: data.counter, updated: data.updated },
+      { board: sortBoard(data.board), players: data.counter, updated: data.updated },
       'public, s-maxage=20, stale-while-revalidate=60'
     );
   }
@@ -178,12 +195,31 @@ module.exports = async function handler(req, res) {
   if (!token) return json(res, 500, { error: 'storage not configured' });
 
   const data = await readData(token);
+  const current = sortBoard(data.board);
   let counter = data.counter;
 
+  // a name already on the board keeps only its highest score
+  const own = given
+    ? current.find((r) => String(r.name || '').trim().toLowerCase() === given.toLowerCase())
+    : null;
+  if (own && score <= own.score) {
+    // not their best — the board keeps their old row, rank points at it
+    return json(res, 200, {
+      ok: true,
+      qualified: false,
+      improved: false,
+      rank: current.indexOf(own) + 1,
+      name: own.name,
+      best: own.score,
+      board: current
+    });
+  }
+
   // cheap pre-check: no git write at all when the score cannot reach the cut
-  const needsWrite = data.board.length < TOP || score >= data.board[data.board.length - 1].score;
+  const cut = current.length < TOP ? 0 : current[current.length - 1].score;
+  const needsWrite = current.length < TOP || score >= cut;
   if (!needsWrite) {
-    return json(res, 200, { ok: true, qualified: false, rank: null, name: null, board: data.board });
+    return json(res, 200, { ok: true, qualified: false, rank: null, name: null, board: current });
   }
 
   // unnamed players get a stable, sequential label: "Player 12"
@@ -191,13 +227,13 @@ module.exports = async function handler(req, res) {
   if (!given) counter += 1;
 
   const entry = { name, score, combo, acc, at: Date.now() };
-  const board = sortBoard(data.board.concat([entry]));
+  const board = sortBoard(current.concat([entry]));
   const idx = board.findIndex((r) => r.at === entry.at && r.score === score && r.name === name);
   const rank = idx < 0 ? null : idx + 1;
 
   if (rank === null) {
     // did not survive the cut after all
-    return json(res, 200, { ok: true, qualified: false, rank: null, name, board: data.board });
+    return json(res, 200, { ok: true, qualified: false, rank: null, name, board: current });
   }
 
   const saved = await writeData({ board, counter, updated: Date.now() }, token);
