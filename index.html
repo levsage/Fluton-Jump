@@ -99,8 +99,14 @@
       body.inround #band .bandline {
         opacity: 0;
       }
+      /* a screen that interrupts a round (pause / round over) covers the whole
+         screen, band included, so nothing is left half-styled */
       body.inround .screen {
-        top: var(--band-h);
+        top: 0;
+        z-index: 40;
+        background: radial-gradient(120% 70% at 50% 30%, rgba(22, 23, 26, 0.94), rgba(4, 4, 6, 0.97));
+        backdrop-filter: blur(16px) saturate(0.9);
+        -webkit-backdrop-filter: blur(16px) saturate(0.9);
       }
       #band .bandline i {
         width: 3px;
