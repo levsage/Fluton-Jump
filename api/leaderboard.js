@@ -17,6 +17,13 @@ const FILE = 'leaderboard.json';
 const TOP = 10;
 const MAX_SCORE = 20000;
 
+// sanity limits: a 60 s classic round is ~50 hits, gold cats pay 50 x3
+const MAX_HITS = 60;
+const MAX_GOLDS = 30;
+const BONK = 10; // base points per cat
+const GOLD_BONK = 50;
+const MULT = 3; // highest combo multiplier
+
 const GH = 'https://api.github.com';
 const API = `${GH}/repos/${OWNER}/${REPO}`;
 
@@ -147,6 +154,40 @@ function sortBoard(board) {
     .slice(0, TOP);
 }
 
+/* ----------------------------------------------------------- rate limiting */
+
+// Best-effort in-memory throttle: a warm lambda instance remembers the last
+// writes. It is not a security boundary (instances are recycled), just a cheap
+// guard against a script hammering the endpoint.
+const recent = new Map();
+const SPACING_MS = 20 * 1000; // per player
+const BURST_WINDOW_MS = 10 * 60 * 1000;
+const BURST_MAX = 25; // writes per warm instance
+
+function rateLimit(key, all) {
+  const now = Date.now();
+  const last = recent.get(key);
+  if (last && now - last < SPACING_MS) return false;
+  if (all.length >= BURST_MAX) return false;
+  recent.set(key, now);
+  if (recent.size > 500) {
+    for (const [k, t] of recent) if (now - t > BURST_WINDOW_MS) recent.delete(k);
+  }
+  return true;
+}
+
+/* --------------------------------------------------------- plausibility */
+
+// The client sends hits + golds too, so an obviously impossible combination
+// (a top-10 score with two hits) is rejected instead of awarded first place.
+function plausible(score, hits, golds) {
+  if (!Number.isFinite(hits) || !Number.isFinite(golds)) return null; // unspecified: allow
+  if (hits < 0 || golds < 0 || golds > hits) return false;
+  if (hits > MAX_HITS || golds > MAX_GOLDS) return false;
+  const max = Math.round(hits * BONK * MULT + golds * (GOLD_BONK - BONK) * MULT);
+  return score <= max;
+}
+
 /* --------------------------------------------------------------- handlers */
 
 module.exports = async function handler(req, res) {
@@ -165,7 +206,7 @@ module.exports = async function handler(req, res) {
       res,
       200,
       { board: sortBoard(data.board), players: data.counter, updated: data.updated },
-      'public, s-maxage=20, stale-while-revalidate=60'
+      'public, s-maxage=5, stale-while-revalidate=15'
     );
   }
 
@@ -189,6 +230,8 @@ module.exports = async function handler(req, res) {
   const score = Math.max(0, Math.min(MAX_SCORE, rawScore));
   const combo = Math.max(0, Math.min(9999, Math.round(Number(payload.combo) || 0)));
   const acc = Math.max(0, Math.min(100, Math.round(Number(payload.acc) || 0)));
+  const hits = payload.hits === undefined || payload.hits === null ? NaN : Math.round(Number(payload.hits));
+  const golds = payload.golds === undefined || payload.golds === null ? NaN : Math.round(Number(payload.golds));
   const given = cleanName(payload.name);
 
   const token = process.env.GH_TOKEN;
@@ -197,6 +240,7 @@ module.exports = async function handler(req, res) {
   const data = await readData(token);
   const current = sortBoard(data.board);
   let counter = data.counter;
+  const burst = Array.from(recent.values());
 
   // a name already on the board keeps only its highest score
   const own = given
@@ -220,6 +264,16 @@ module.exports = async function handler(req, res) {
   const needsWrite = current.length < TOP || score >= cut;
   if (!needsWrite) {
     return json(res, 200, { ok: true, qualified: false, rank: null, name: null, board: current });
+  }
+
+  const plausibleOk = plausible(score, hits, golds);
+  if (plausibleOk === false) {
+    return json(res, 400, { ok: false, qualified: false, error: 'implausible score', rank: null, board: current });
+  }
+
+  const playerKey = (given || 'anon').toLowerCase();
+  if (!rateLimit(playerKey, burst)) {
+    return json(res, 429, { ok: false, qualified: false, error: 'slow down', rank: null, board: current });
   }
 
   // unnamed players get a stable, sequential label: "Player 12"

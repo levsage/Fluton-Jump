@@ -27,6 +27,20 @@ If a top-10 score cannot be stored:
 The API never returns a board it did not persist: `persisted:false` +
 `qualified:false` means "keep your score and try later".
 
+## Anti-abuse rules (round 21)
+- **Plausibility**: the client also sends `hits` and `golds`; the API rejects a
+  score above `hits x 10 x 3 + golds x 40 x 3` (400 `implausible score`), and
+  absurd counts (hits > 60, golds > 30, golds > hits). Older clients that do not
+  send the counters are still accepted (the check is skipped).
+- **Throttle**: a best-effort in-memory guard — one write per player name per
+  20 s, and at most 25 writes per warm lambda instance. Over the limit answers
+  429 `slow down`. Not a security boundary, just a cheap spam guard.
+- **Board cache**: `s-maxage=5, stale-while-revalidate=15`, so a new row shows
+  up for other visitors in a few seconds instead of ~80.
+- **Names**: the menu box starts empty. No name means the server labels the row
+  `Player N` (one row per unnamed player, no more everyone-merges-into-`player`).
+  A `player` name written by an older build is cleared on load.
+
 ## Plumbing
 | Piece | Where |
 | --- | --- |

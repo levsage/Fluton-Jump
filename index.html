@@ -912,7 +912,7 @@
         <div class="card">
           <div class="field">
             <span>PLAYER NAME</span>
-            <input id="nameInput" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="player" />
+            <input id="nameInput" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="empty = Player N" />
           </div>
           <button class="btn play" id="btnPlay">PLAY</button>
           <div class="row2">
@@ -1178,14 +1178,18 @@
     }
   };
 
-  // first visit: prefill a friendly name instead of an empty box
+  // drop the naming default older builds wrote into localStorage
   try {
-    if (localStorage.getItem('whackamole.name') === null) {
-      localStorage.setItem('whackamole.name', JSON.stringify('player'));
+    var savedName = localStorage.getItem('whackamole.name');
+    if (savedName && JSON.parse(savedName) === 'player') {
+      localStorage.removeItem('whackamole.name');
     }
   } catch (e) {
     /* private mode */
   }
+
+  // no prefilled name: an empty box means the server labels the row "Player N",
+  // so every newcomer gets their own row instead of merging into one "player".
 
   var SKEY = {
     name: 'whackamole.name',
@@ -1528,7 +1532,15 @@
       }
       var self = this;
       this.push(
-        { name: saved.name, score: saved.score, combo: saved.combo, acc: saved.acc, mode: saved.mode },
+        {
+          name: saved.name,
+          score: saved.score,
+          combo: saved.combo,
+          acc: saved.acc,
+          mode: saved.mode,
+          hits: saved.hits,
+          golds: saved.golds
+        },
         function (r) {
           // clear only when the server confirms it now holds this score
           var held =
@@ -1552,7 +1564,15 @@
       var self = this;
       var name = String(row.name || '').trim().slice(0, 12);
       var score = Math.max(0, Math.round(row.score));
-      var body = { name: name, score: score, combo: row.combo, acc: row.acc, mode: row.mode };
+      var body = {
+        name: name,
+        score: score,
+        combo: row.combo,
+        acc: row.acc,
+        mode: row.mode,
+        hits: row.hits,
+        golds: row.golds
+      };
 
       var mine = this.own(name);
       if (!this.willSubmit(score) || (mine && score <= mine.score)) {
@@ -1576,6 +1596,8 @@
           combo: body.combo,
           acc: body.acc,
           mode: body.mode,
+          hits: body.hits,
+          golds: body.golds,
           at: Date.now(),
           err: self.lastError
         });
@@ -2944,7 +2966,9 @@
           score: f.score,
           combo: f.maxCombo,
           acc: acc,
-          mode: mode.name
+          mode: mode.name,
+          hits: hits,
+          golds: f.golds
         },
         function (r) {
           if (!self.result) return;
@@ -3263,7 +3287,7 @@
             ? 'Your ' + waiting.score + ' is still syncing…'
             : Board.loading
             ? 'Loading the global top 10…'
-            : 'Global top 10 · live';
+            : 'Global top 10 · live — leave the name empty to play as Player N';
         this.el.boardNote.classList.toggle('warn', Board.offline);
       }
       this.el.boardList.innerHTML = rows.length
