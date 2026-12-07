@@ -37,6 +37,10 @@ The API never returns a board it did not persist: `persisted:false` +
   429 `slow down`. Not a security boundary, just a cheap spam guard.
 - **Board cache**: `s-maxage=5, stale-while-revalidate=15`, so a new row shows
   up for other visitors in a few seconds instead of ~80.
+- **Name required (round 22)**: the menu asks for a name on open, PLAY is
+  disabled until one is typed, and `Game.start()` refuses without it (typing a
+  name is the only way in). No anonymous rounds reach the board, so the
+  `Player N` labelling is now only a server-side fallback.
 - **Names**: the menu box starts empty. No name means the server labels the row
   `Player N` (one row per unnamed player, no more everyone-merges-into-`player`).
   A `player` name written by an older build is cleared on load.

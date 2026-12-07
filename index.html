@@ -575,6 +575,52 @@
         color: #0a0a0a;
         box-shadow: 0 14px 30px rgba(0, 0, 0, 0.6), inset 0 1px 0 #fff, inset 0 -2px 0 rgba(0, 0, 0, 0.22);
       }
+      /* name is required before a round can start */
+      .field > span em {
+        font-style: normal;
+        letter-spacing: 0.14em;
+        color: var(--ink-soft);
+        opacity: 0.8;
+      }
+      .nameMsg {
+        margin: 2px 0 0;
+        font-size: 10.5px;
+        line-height: 1.4;
+        letter-spacing: 0.04em;
+        color: var(--ink-soft);
+      }
+      .field.warn .nameMsg {
+        color: var(--red);
+      }
+      .field.warn input {
+        border-color: var(--red);
+        box-shadow: 0 0 0 2px rgba(255, 90, 69, 0.22);
+      }
+      .field.shake {
+        animation: nudge 0.26s ease;
+      }
+      @keyframes nudge {
+        0%,
+        100% {
+          transform: translateX(0);
+        }
+        30% {
+          transform: translateX(-6px);
+        }
+        60% {
+          transform: translateX(5px);
+        }
+      }
+      .btn.play[disabled] {
+        cursor: not-allowed;
+        background: #232326;
+        color: #6b6d72;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), inset 0 -2px 0 rgba(0, 0, 0, 0.3);
+        border-color: var(--line);
+      }
+      .btn.play[disabled]:active {
+        transform: none;
+      }
       .row2 {
         display: grid;
         grid-template-columns: 1fr 1fr;
@@ -910,11 +956,12 @@
         </div>
 
         <div class="card">
-          <div class="field">
-            <span>PLAYER NAME</span>
-            <input id="nameInput" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="empty = Player N" />
+          <div class="field" id="nameField">
+            <span>PLAYER NAME <em>· required</em></span>
+            <input id="nameInput" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="type your name to play" aria-describedby="nameMsg" />
+            <p class="nameMsg" id="nameMsg" role="status">Pick a name — it goes on the global board.</p>
           </div>
-          <button class="btn play" id="btnPlay">PLAY</button>
+          <button class="btn play" id="btnPlay" disabled aria-disabled="true">PLAY</button>
           <div class="row2">
             <button class="btn ghost" id="btnHow">HOW TO</button>
             <button class="btn ghost" id="btnBoard">LEADERBOARD</button>
@@ -2775,6 +2822,14 @@
 
     /* ---------------------------------------------------------------- run */
     start: function () {
+      // no name, no round: the menu is the only way in and it asks first
+      if (!nameReady(true)) {
+        if (this.state !== 'playing') {
+          UI.screen('menu');
+          askForName();
+        }
+        return;
+      }
       Sound.unlock();
       this.field = new Field(MODES[this.mode] || MODES.classic);
       if (Render.holes.length) this.field.layout(Render.holes);
@@ -3034,6 +3089,47 @@
   };
 
   /* --------------------------------------------------------------------- UI */
+  /* the menu refuses to start a round without a name ------------------------ */
+  function askForName() {
+    var el = UI.el;
+    UI.nameTouched = true;
+    if (el.nameField) {
+      el.nameField.classList.remove('shake');
+      void el.nameField.offsetWidth; // restart the animation
+      el.nameField.classList.add('warn', 'shake');
+    }
+    if (el.nameMsg) el.nameMsg.textContent = 'Type a name first — the board needs one.';
+    if (el.name) {
+      try {
+        el.name.focus({ preventScroll: false });
+      } catch (e) {
+        el.name.focus();
+      }
+    }
+    Sound.tick();
+  }
+
+  // true when the typed name is usable; also paints the prompt
+  function nameReady(paint) {
+    var el = UI.el;
+    var val = String((el.name && el.name.value) || '').trim();
+    var ok = val.length > 0;
+    if (paint) {
+      // red only once the player has tried, so the menu looks calm on open
+      if (el.nameField) el.nameField.classList.toggle('warn', !ok && !!UI.nameTouched);
+      if (el.nameMsg) {
+        el.nameMsg.textContent = ok
+          ? 'Good — ' + val + ' will be on the board.'
+          : 'Pick a name — it goes on the global board.';
+      }
+      if (el.btnPlay) {
+        el.btnPlay.disabled = !ok;
+        el.btnPlay.setAttribute('aria-disabled', ok ? 'false' : 'true');
+      }
+    }
+    return ok;
+  }
+
   function rankLabel(res) {
     if (res && res.rank) return '#' + res.rank;
     if (res && res.pending) return '· · ·';
@@ -3043,6 +3139,7 @@
 
   var UI = {
     el: {},
+    nameTouched: false,
     lastScore: -1,
     lastCombo: -1,
     lastTime: -1,
@@ -3066,6 +3163,9 @@
         pause: $('sPause'),
         countdown: $('countdown'),
         name: $('nameInput'),
+        nameField: $('nameField'),
+        nameMsg: $('nameMsg'),
+        btnPlay: $('btnPlay'),
         boardList: $('boardList'),
         boardNote: $('boardNote'),
         menuBest: $('menuBest'),
@@ -3094,7 +3194,28 @@
       this.el.name.addEventListener('input', function () {
         Game.name = UI.el.name.value.slice(0, 12);
         store.set(SKEY.name, Game.name);
+        UI.nameTouched = true;
+        nameReady(true);
       });
+      this.el.name.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          if (nameReady(true)) {
+            Sound.unlock();
+            Game.start();
+          } else {
+            askForName();
+          }
+        }
+      });
+      nameReady(true); // paints the button state for the name we loaded
+      if (!String(this.el.name.value || '').trim()) {
+        try {
+          this.el.name.focus({ preventScroll: true });
+        } catch (e) {
+          /* older browsers */
+        }
+      }
       this.syncModes();
 
       var on = function (id, fn) {
@@ -3108,6 +3229,10 @@
         });
       };
       on('btnPlay', function () {
+        if (!nameReady(true)) {
+          askForName();
+          return;
+        }
         Game.start();
       });
       on('btnAgain', function () {
