@@ -1,19 +1,16 @@
 /**
  * Fluton Whack — global Top 10 leaderboard.
  *
- * GET  /api/leaderboard        -> { board: [...], players: n, updated: ts }
- * POST /api/leaderboard        -> { ok, rank, qualified, board }
+ * GET  /api/leaderboard        -> { board: [...], players: n, updated: ts, store }
+ * POST /api/leaderboard        -> { ok, rank, qualified, persisted, board }
  *
- * Storage: leaderboard.json on the `db` branch of the same GitHub repo.
- * Reads are public (raw.githubusercontent). Writes use a token in GH_TOKEN.
- * The repo is only touched when a score actually reaches the Top 10, so the
- * number of git commits stays tiny.
+ * Storage backend is pluggable (`store` below):
+ *   1. Supabase Postgres  — SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY, table public.scores
+ *   2. Upstash / Vercel KV — KV_REST_API_URL + KV_REST_API_TOKEN
+ *   3. GitHub file        — GH_TOKEN + `db` branch (legacy fallback)
+ * The first configured backend wins, so swapping databases needs no API change.
  */
 
-const OWNER = 'levsage';
-const REPO = 'Fluton-Jump';
-const BRANCH = 'db';
-const FILE = 'leaderboard.json';
 const TOP = 10;
 const MAX_SCORE = 20000;
 
@@ -23,11 +20,13 @@ const MAX_GOLDS = 30;
 const BONK = 10; // base points per cat
 const GOLD_BONK = 50;
 const MULT = 3; // highest combo multiplier
+const TABLE = 'scores';
 
-const GH = 'https://api.github.com';
-const API = `${GH}/repos/${OWNER}/${REPO}`;
-
-const EMPTY = { board: [], counter: 0, updated: 0 };
+const OWNER = 'levsage';
+const REPO = 'Fluton-Jump';
+const BRANCH = 'db';
+const FILE = 'leaderboard.json';
+const GHAPI = 'https://api.github.com';
 
 /* ---------------------------------------------------------------- helpers */
 
@@ -39,91 +38,9 @@ function json(res, status, body, cache) {
   res.end(JSON.stringify(body));
 }
 
-async function readData(token) {
-  const headers = { 'User-Agent': 'flutonwhack-leaderboard' };
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-    headers.Accept = 'application/vnd.github.raw';
-  }
-  // 1) authenticated API read (never cached) when a token exists
-  if (token) {
-    try {
-      const r = await fetch(`${API}/contents/${FILE}?ref=${BRANCH}&t=${Date.now()}`, {
-        headers,
-        cache: 'no-store'
-      });
-      if (r.ok) return parse(await r.text());
-      if (r.status !== 404) throw new Error('api ' + r.status);
-      return { ...EMPTY };
-    } catch (e) {
-      /* fall through to the public CDN copy */
-    }
-  }
-  // 2) public raw read (CDN can lag a few minutes)
-  try {
-    const url = `https://raw.githubusercontent.com/${OWNER}/${REPO}/${BRANCH}/${FILE}?t=${Date.now()}`;
-    const r = await fetch(url, { cache: 'no-store' });
-    if (!r.ok) return { ...EMPTY };
-    return parse(await r.text());
-  } catch (e) {
-    return { ...EMPTY };
-  }
-}
-
-function parse(text) {
-  let d;
-  try {
-    d = JSON.parse(text);
-  } catch (e) {
-    return { ...EMPTY };
-  }
-  return {
-    board: Array.isArray(d.board) ? d.board.slice(0, TOP) : [],
-    counter: Number.isFinite(d.counter) ? d.counter : 0,
-    updated: Number.isFinite(d.updated) ? d.updated : 0
-  };
-}
-
-async function writeData(data, token) {
-  const headers = {
-    Authorization: `Bearer ${token}`,
-    Accept: 'application/vnd.github+json',
-    'Content-Type': 'application/json',
-    'User-Agent': 'flutonwhack-leaderboard'
-  };
-  const body = JSON.stringify(data, null, 0) + '\n';
-
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const head = await fetch(`${API}/contents/${FILE}?ref=${BRANCH}`, { headers });
-    let sha = null;
-    if (head.ok) {
-      const meta = await head.json();
-      sha = meta.sha;
-    } else if (head.status !== 404) {
-      // 403 / 401 — token cannot write, bail out early
-      return false;
-    }
-
-    const put = await fetch(`${API}/contents/${FILE}`, {
-      method: 'PUT',
-      headers,
-      body: JSON.stringify({
-        message: `leaderboard: ${data.board.length} entries`,
-        content: Buffer.from(body, 'utf8').toString('base64'),
-        branch: BRANCH,
-        ...(sha ? { sha } : {})
-      })
-    });
-    if (put.ok) return true;
-    if (put.status !== 409 && put.status !== 422) return false;
-    // sha clash → another player wrote first, re-read and retry
-  }
-  return false;
-}
-
 function cleanName(raw) {
   const s = String(raw == null ? '' : raw)
-    .replace(/[\u0000-\u001f<>&"'`]/g, '')
+    .replace(/[\u0000-\u001f<>&"']/g, '')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 12);
@@ -141,7 +58,6 @@ function dedupe(board) {
       row.score > prev.score ||
       (row.score === prev.score && (row.combo || 0) > (prev.combo || 0))
     ) {
-      // keep the older timestamp when it is a tie so ordering stays stable
       best.set(key, prev && prev.score === row.score ? { ...row, at: prev.at } : row);
     }
   }
@@ -154,21 +70,18 @@ function sortBoard(board) {
     .slice(0, TOP);
 }
 
-/* ----------------------------------------------------------- rate limiting */
-
-// Best-effort in-memory throttle: a warm lambda instance remembers the last
-// writes. It is not a security boundary (instances are recycled), just a cheap
-// guard against a script hammering the endpoint.
+// best-effort in-memory throttle: one write per name per 20 s
 const recent = new Map();
-const SPACING_MS = 20 * 1000; // per player
+// one round takes 60 s, so a genuine player never hits this; it is tunable
+const SPACING_MS = Number(process.env.SCORE_SPACING_MS || 20000);
 const BURST_WINDOW_MS = 10 * 60 * 1000;
-const BURST_MAX = 25; // writes per warm instance
+const BURST_MAX = 25;
 
-function rateLimit(key, all) {
+function rateLimit(key, count) {
   const now = Date.now();
   const last = recent.get(key);
   if (last && now - last < SPACING_MS) return false;
-  if (all.length >= BURST_MAX) return false;
+  if (count >= BURST_MAX) return false;
   recent.set(key, now);
   if (recent.size > 500) {
     for (const [k, t] of recent) if (now - t > BURST_WINDOW_MS) recent.delete(k);
@@ -176,16 +89,211 @@ function rateLimit(key, all) {
   return true;
 }
 
-/* --------------------------------------------------------- plausibility */
-
-// The client sends hits + golds too, so an obviously impossible combination
-// (a top-10 score with two hits) is rejected instead of awarded first place.
+// the client sends hits + golds, so an impossible score is rejected outright
 function plausible(score, hits, golds) {
   if (!Number.isFinite(hits) || !Number.isFinite(golds)) return null; // unspecified: allow
   if (hits < 0 || golds < 0 || golds > hits) return false;
   if (hits > MAX_HITS || golds > MAX_GOLDS) return false;
   const max = Math.round(hits * BONK * MULT + golds * (GOLD_BONK - BONK) * MULT);
   return score <= max;
+}
+
+/* ------------------------------------------------------------- supabase */
+
+const SB_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
+const SB_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+
+function supabaseConfigured() {
+  return Boolean(SB_URL && SB_KEY);
+}
+
+async function sb(path, init) {
+  const r = await fetch(`${SB_URL}/rest/v1/${path}`, {
+    ...init,
+    headers: {
+      apikey: SB_KEY,
+      Authorization: `Bearer ${SB_KEY}`,
+      'Content-Type': 'application/json',
+      ...(init && init.headers)
+    },
+    cache: 'no-store'
+  });
+  const text = await r.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch (e) {
+    data = null;
+  }
+  return { ok: r.ok, status: r.status, data };
+}
+
+const store = {
+  name: supabaseConfigured() ? 'supabase' : process.env.KV_REST_API_URL ? 'kv' : process.env.GH_TOKEN ? 'github' : 'none',
+
+  /* read the board -------------------------------------------------- */
+  async read() {
+    if (this.name === 'supabase') {
+      const r = await sb(
+        `${TABLE}?select=name,score,combo,acc,session,created_at&order=score.desc,combo.desc,created_at.asc&limit=200`
+      );
+      if (!r.ok) return { error: `supabase read ${r.status}` };
+      const board = (r.data || []).map((row) => ({
+        name: row.name,
+        score: row.score,
+        combo: row.combo,
+        acc: row.acc,
+        at: toMs(row.created_at),
+        session: row.session
+      }));
+      return { board: sortBoard(board), updated: board.length ? board[0].at : 0 };
+    }
+
+    if (this.name === 'kv') {
+      const url = `${process.env.KV_REST_API_URL}/hgetall/whack:board`;
+      const r = await fetch(url, {
+        headers: { Authorization: `Bearer ${process.env.KV_REST_API_TOKEN}` },
+        cache: 'no-store'
+      });
+      if (!r.ok) return { error: `kv read ${r.status}` };
+      const d = await r.json();
+      const flat = (d && d.result) || [];
+      const rows = [];
+      for (let i = 0; i + 1 < flat.length; i += 2) {
+        try {
+          rows.push(JSON.parse(flat[i + 1]));
+        } catch (e) {
+          /* skip */
+        }
+      }
+      return { board: sortBoard(rows), updated: rows.length ? Math.max(...rows.map((x) => x.at || 0)) : 0 };
+    }
+
+    if (this.name === 'github') return readGithub();
+
+    return { error: 'storage not configured' };
+  },
+
+  /* add (or replace) one player's best round ------------------------ */
+  async write(entry) {
+    if (this.name === 'supabase') {
+      // upsert on the lowercased name: the row only moves up
+      const r = await sb(`${TABLE}?on_conflict=key`, {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
+        body: JSON.stringify([
+          {
+            key: entry.name.toLowerCase(),
+            name: entry.name,
+            score: entry.score,
+            combo: entry.combo,
+            acc: entry.acc,
+            session: entry.session
+          }
+        ])
+      });
+      if (!r.ok) return { ok: false, error: `supabase write ${r.status}` };
+      return { ok: true };
+    }
+
+    if (this.name === 'kv') {
+      const kvUrl = process.env.KV_REST_API_URL;
+      const auth = { Authorization: `Bearer ${process.env.KV_REST_API_TOKEN}`, 'Content-Type': 'application/json' };
+      const url = `${kvUrl}/hset/whack:board/${encodeURIComponent(entry.name.toLowerCase())}`;
+      const r = await fetch(url, { method: 'POST', headers: auth, body: JSON.stringify(entry) });
+      if (!r.ok) return { ok: false, error: `kv write ${r.status}` };
+      return { ok: true };
+    }
+
+    if (this.name === 'github') {
+      const current = await readGithub();
+      const board = sortBoard((current.board || []).concat([entry]));
+      const saved = await writeGithub({ board, counter: current.counter || 0, updated: Date.now() });
+      return { ok: saved };
+    }
+
+    return { ok: false, error: 'storage not configured' };
+  }
+};
+
+function toMs(v) {
+  const t = Date.parse(v);
+  return Number.isFinite(t) ? t : Date.now();
+}
+
+/* -------------------------------------------------------- github (legacy) */
+
+async function readGithub() {
+  const token = process.env.GH_TOKEN;
+  const headers = { 'User-Agent': 'flutonwhack-leaderboard' };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+    headers.Accept = 'application/vnd.github.raw';
+    try {
+      const r = await fetch(`${GHAPI}/repos/${OWNER}/${REPO}/contents/${FILE}?ref=${BRANCH}&t=${Date.now()}`, {
+        headers,
+        cache: 'no-store'
+      });
+      if (r.ok) return parseGithub(await r.text());
+    } catch (e) {
+      /* fall through to the public copy */
+    }
+  }
+  try {
+    const r = await fetch(
+      `https://raw.githubusercontent.com/${OWNER}/${REPO}/${BRANCH}/${FILE}?t=${Date.now()}`,
+      { cache: 'no-store' }
+    );
+    if (!r.ok) return { board: [], counter: 0, updated: 0 };
+    return parseGithub(await r.text());
+  } catch (e) {
+    return { board: [], counter: 0, updated: 0 };
+  }
+}
+
+function parseGithub(text) {
+  let d;
+  try {
+    d = JSON.parse(text);
+  } catch (e) {
+    return { board: [], counter: 0, updated: 0 };
+  }
+  return {
+    board: Array.isArray(d.board) ? d.board.slice(0, TOP) : [],
+    counter: Number.isFinite(d.counter) ? d.counter : 0,
+    updated: Number.isFinite(d.updated) ? d.updated : 0
+  };
+}
+
+async function writeGithub(data) {
+  const token = process.env.GH_TOKEN;
+  if (!token) return false;
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    Accept: 'application/vnd.github+json',
+    'Content-Type': 'application/json',
+    'User-Agent': 'flutonwhack-leaderboard'
+  };
+  const body = JSON.stringify(data, null, 0) + '\n';
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const head = await fetch(`${GHAPI}/repos/${OWNER}/${REPO}/contents/${FILE}?ref=${BRANCH}`, { headers });
+    let sha = null;
+    if (head.ok) sha = (await head.json()).sha;
+    else if (head.status !== 404) return false;
+    const put = await fetch(`${GHAPI}/repos/${OWNER}/${REPO}/contents/${FILE}`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({
+        message: `leaderboard: ${data.board.length} entries`,
+        content: Buffer.from(body, 'utf8').toString('base64'),
+        branch: BRANCH,
+        ...(sha ? { sha } : {})
+      })
+    });
+    if (put.ok) return true;
+    if (put.status !== 409 && put.status !== 422) return false;
+  }
+  return false;
 }
 
 /* --------------------------------------------------------------- handlers */
@@ -199,18 +307,21 @@ module.exports = async function handler(req, res) {
     return res.end();
   }
 
-  /* ------------------------------------------------------------- read */
+  /* --------------------------------------------------------------- read */
   if (req.method === 'GET') {
-    const data = await readData(process.env.GH_TOKEN);
+    const data = await store.read();
+    if (data.error) {
+      return json(res, 200, { board: [], players: 0, updated: 0, store: store.name, error: data.error }, 'no-store');
+    }
     return json(
       res,
       200,
-      { board: sortBoard(data.board), players: data.counter, updated: data.updated },
+      { board: data.board, players: data.board.length, updated: data.updated, store: store.name },
       'public, s-maxage=5, stale-while-revalidate=15'
     );
   }
 
-  /* ------------------------------------------------------------ write */
+  /* -------------------------------------------------------------- write */
   if (req.method !== 'POST') return json(res, 405, { error: 'method not allowed' });
 
   let payload = req.body;
@@ -233,84 +344,75 @@ module.exports = async function handler(req, res) {
   const hits = payload.hits === undefined || payload.hits === null ? NaN : Math.round(Number(payload.hits));
   const golds = payload.golds === undefined || payload.golds === null ? NaN : Math.round(Number(payload.golds));
   const given = cleanName(payload.name);
+  const session = String(payload.session || '').slice(0, 40).replace(/[^\w.:-]/g, '');
 
-  const token = process.env.GH_TOKEN;
-  if (!token) return json(res, 500, { error: 'storage not configured' });
+  if (plausible(score, hits, golds) === false) {
+    return json(res, 400, { ok: false, qualified: false, error: 'implausible score', rank: null, board: [] });
+  }
 
-  const data = await readData(token);
-  const current = sortBoard(data.board);
-  let counter = data.counter;
-  const burst = Array.from(recent.values());
+  const read = await store.read();
+  if (read.error) {
+    return json(res, 500, { ok: false, qualified: false, persisted: false, error: read.error, rank: null, board: [] });
+  }
+  const current = read.board || [];
 
-  // a name already on the board keeps only its highest score
-  const own = given
-    ? current.find((r) => String(r.name || '').trim().toLowerCase() === given.toLowerCase())
-    : null;
+  const playerKey = (given || 'anon').toLowerCase();
+  if (!rateLimit(playerKey, recent.size)) {
+    return json(res, 429, { ok: false, qualified: false, error: 'slow down', rank: null, board: current });
+  }
+
+  // a name already on the board keeps only its best round
+  const own = given ? current.find((r) => String(r.name || '').trim().toLowerCase() === given.toLowerCase()) : null;
   if (own && score <= own.score) {
-    // not their best — the board keeps their old row, rank points at it
     return json(res, 200, {
       ok: true,
       qualified: false,
       improved: false,
+      persisted: true,
       rank: current.indexOf(own) + 1,
       name: own.name,
       best: own.score,
-      board: current
+      board: current,
+      store: store.name
     });
   }
 
-  // cheap pre-check: no git write at all when the score cannot reach the cut
+  // no git/DB write at all when the score cannot reach the cut
   const cut = current.length < TOP ? 0 : current[current.length - 1].score;
-  const needsWrite = current.length < TOP || score >= cut;
-  if (!needsWrite) {
-    return json(res, 200, { ok: true, qualified: false, rank: null, name: null, board: current });
+  if (current.length >= TOP && score < cut) {
+    return json(res, 200, { ok: true, qualified: false, rank: null, name: null, board: current, store: store.name });
   }
 
-  const plausibleOk = plausible(score, hits, golds);
-  if (plausibleOk === false) {
-    return json(res, 400, { ok: false, qualified: false, error: 'implausible score', rank: null, board: current });
-  }
+  // unnamed rounds should not exist any more; keep a label for old clients
+  const name = given || `Player ${current.length + 1}`;
+  const entry = { name, score, combo, acc, at: Date.now(), ...(session ? { session } : {}) };
 
-  const playerKey = (given || 'anon').toLowerCase();
-  if (!rateLimit(playerKey, burst)) {
-    return json(res, 429, { ok: false, qualified: false, error: 'slow down', rank: null, board: current });
-  }
-
-  // unnamed players get a stable, sequential label: "Player 12"
-  const name = given || `Player ${counter + 1}`;
-  if (!given) counter += 1;
-
-  const entry = { name, score, combo, acc, at: Date.now() };
-  const board = sortBoard(current.concat([entry]));
-  const idx = board.findIndex((r) => r.at === entry.at && r.score === score && r.name === name);
-  const rank = idx < 0 ? null : idx + 1;
-
-  if (rank === null) {
-    // did not survive the cut after all
-    return json(res, 200, { ok: true, qualified: false, rank: null, name, board: current });
-  }
-
-  const saved = await writeData({ board, counter, updated: Date.now() }, token);
-  if (!saved) {
-    // storage refused the write: never hand back a board that only exists in RAM,
-    // the client keeps the score and sends it again later
+  const wrote = await store.write(entry);
+  if (!wrote.ok) {
     return json(res, 200, {
       ok: true,
       qualified: false,
       persisted: false,
-      error: 'storage',
+      error: wrote.error || 'storage refused the write',
       rank: null,
       name,
-      board: current
+      board: current,
+      store: store.name
     });
   }
+
+  // read back so the client sees exactly what is stored
+  const after = await store.read();
+  const board = after.board || [];
+  const rank = board.findIndex((r) => String(r.name || '').trim().toLowerCase() === name.toLowerCase()) + 1;
+
   return json(res, 200, {
     ok: true,
-    qualified: true,
+    qualified: rank > 0,
     persisted: true,
-    rank,
+    rank: rank > 0 ? rank : null,
     name,
     board,
-    players: counter
+    store: store.name
   });
 };

@@ -45,6 +45,29 @@ The API never returns a board it did not persist: `persisted:false` +
   `Player N` (one row per unnamed player, no more everyone-merges-into-`player`).
   A `player` name written by an older build is cleared on load.
 
+## Storage backends (round 23)
+
+`api/leaderboard.js` keeps every rule below but reads/writes through one `store`
+object, so the database can be swapped without touching the API contract.
+The first configured backend wins:
+
+| # | Backend | Env vars | Notes |
+| --- | --- | --- | --- |
+| 1 | **Supabase Postgres** | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | table `public.scores`, schema in `supabase/migrations/20261207000000_scores.sql` |
+| 2 | Upstash / Vercel KV | `KV_REST_API_URL`, `KV_REST_API_TOKEN` | hash `whack:board`, one field per player |
+| 3 | GitHub file (legacy) | `GH_TOKEN` | `leaderboard.json` on the `db` branch |
+
+`GET /api/leaderboard` answers with `store: "supabase" | "kv" | "github"` so the
+active backend is visible. A write answers `persisted:false` when the database
+refused it — the client then keeps the score locally and re-sends it.
+
+Supabase setup:
+1. SQL editor → paste `supabase/migrations/20261207000000_scores.sql` → Run.
+2. Project settings → API → copy the **service_role** key.
+3. Vercel → project → Settings → Environment Variables →
+   `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` (production + preview) → redeploy.
+4. `GET /api/leaderboard` must answer `"store":"supabase"`.
+
 ## Plumbing
 | Piece | Where |
 | --- | --- |
