@@ -14,9 +14,11 @@
 const TOP = 10;
 const MAX_SCORE = 20000;
 
-// sanity limits: a 60 s classic round is ~50 hits, gold cats pay 50 x3
-const MAX_HITS = 60;
-const MAX_GOLDS = 30;
+// sanity limits. A 60 s classic round really can reach ~100 hits (the top score
+// on the board is 3085), so these bounds are generous on purpose: the check is
+// there to stop a script typing 20000, not to second-guess an honest round.
+const MAX_HITS = 220;
+const MAX_GOLDS = 60;
 const BONK = 10; // base points per cat
 const GOLD_BONK = 50;
 const MULT = 3; // highest combo multiplier
@@ -73,7 +75,8 @@ function sortBoard(board) {
 // best-effort in-memory throttle: one write per name per 20 s
 const recent = new Map();
 // one round takes 60 s, so a genuine player never hits this; it is tunable
-const SPACING_MS = Number(process.env.SCORE_SPACING_MS || 20000);
+// the shortest real round is 30 s, so 5 s never blocks an honest player
+const SPACING_MS = Number(process.env.SCORE_SPACING_MS || 5000);
 const BURST_WINDOW_MS = 10 * 60 * 1000;
 const BURST_MAX = 25;
 
@@ -347,7 +350,15 @@ module.exports = async function handler(req, res) {
   const session = String(payload.session || '').slice(0, 40).replace(/[^\w.:-]/g, '');
 
   if (plausible(score, hits, golds) === false) {
-    return json(res, 400, { ok: false, qualified: false, error: 'implausible score', rank: null, board: [] });
+    // the client keeps the score and shows "not saved" instead of a fake rank
+    return json(res, 400, {
+      ok: false,
+      qualified: false,
+      persisted: false,
+      error: 'implausible score',
+      rank: null,
+      board: []
+    });
   }
 
   const read = await store.read();

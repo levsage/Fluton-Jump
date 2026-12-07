@@ -3187,17 +3187,17 @@
       Board.load();
       // a top-10 score from an earlier session that never got through
       var self = this;
-      Board.flush(function (sent) {
-        if (sent) self.renderBoard();
-      });
+      // a quietly forgotten failure must not loop: flush keeps the score parked
+      // and the board note explains it, so the player can simply play again
       this.el.name.value = Game.name;
-      this.el.name.addEventListener('input', function () {
+      this.el.name._whackInput = function () {
         Game.name = UI.el.name.value.slice(0, 12);
         store.set(SKEY.name, Game.name);
         UI.nameTouched = true;
         nameReady(true);
-      });
-      this.el.name.addEventListener('keydown', function (e) {
+      };
+      this.el.name.addEventListener('input', this.el.name._whackInput);
+      this.el.name._whackKey = function (e) {
         if (e.key === 'Enter') {
           e.preventDefault();
           if (nameReady(true)) {
@@ -3207,7 +3207,8 @@
             askForName();
           }
         }
-      });
+      };
+      this.el.name.addEventListener('keydown', this.el.name._whackKey);
       nameReady(true); // paints the button state for the name we loaded
       if (!String(this.el.name.value || '').trim()) {
         try {
@@ -3217,6 +3218,7 @@
         }
       }
       this.syncModes();
+      if (String(this.el.name.value || '').trim()) Board.flush();
 
       var on = function (id, fn) {
         var el = $(id);
@@ -3322,6 +3324,19 @@
       for (var i = 0; i < all.length; i += 1) if (all[i]) all[i].classList.add('hide');
       if (which && this.el[which]) this.el[which].classList.remove('hide');
       if (!which) this.hud(true);
+      // coming back to the menu: re-state the name prompt (PLAY stays disabled
+      // until a name is there, and the old red warning is cleared)
+      if (which === 'menu' && this.el.name) {
+        this.nameTouched = false;
+        nameReady(true);
+        if (!String(this.el.name.value || '').trim()) {
+          try {
+            this.el.name.focus({ preventScroll: true });
+          } catch (e) {
+            /* older browsers */
+          }
+        }
+      }
     },
     hud: function (on) {
       if (this.el.hud) this.el.hud.classList.toggle('hide', !on);
