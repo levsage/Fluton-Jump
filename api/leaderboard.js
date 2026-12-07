@@ -237,12 +237,25 @@ module.exports = async function handler(req, res) {
   }
 
   const saved = await writeData({ board, counter, updated: Date.now() }, token);
+  if (!saved) {
+    // storage refused the write: never hand back a board that only exists in RAM,
+    // the client keeps the score and sends it again later
+    return json(res, 200, {
+      ok: true,
+      qualified: false,
+      persisted: false,
+      error: 'storage',
+      rank: null,
+      name,
+      board: current
+    });
+  }
   return json(res, 200, {
     ok: true,
     qualified: true,
+    persisted: true,
     rank,
     name,
-    persisted: saved,
     board,
     players: counter
   });

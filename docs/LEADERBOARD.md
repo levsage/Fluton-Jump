@@ -13,6 +13,20 @@ Fluton Whack keeps a single **global top 10** that every visitor shares.
 - Leaderboard screen reads the live board on every open, and falls back to the
   last cached copy with an *Offline* note if the network fails.
 
+## When storage is unreachable
+The board JSON lives on GitHub, so a write needs `GH_TOKEN` to be valid.
+If a top-10 score cannot be stored:
+
+1. the POST is retried once on the client,
+2. if it still fails, the score is parked in `localStorage` (`whackamole.pending.v1`),
+3. the round-over card shows `NOT SAVED` instead of a bare `—`,
+4. the leaderboard screen shows `Your <score> is still syncing…`,
+5. the next time the menu or the leaderboard opens, the score is sent again —
+   so a player's name still reaches the board once storage works.
+
+The API never returns a board it did not persist: `persisted:false` +
+`qualified:false` means "keep your score and try later".
+
 ## Plumbing
 | Piece | Where |
 | --- | --- |

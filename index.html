@@ -1192,7 +1192,8 @@
     mode: 'whackamole.mode',
     mute: 'whackamole.mute',
     best: 'whackamole.best.v1', // per mode: { classic: 120, ... }
-    board: 'whackamole.board.v1'
+    board: 'whackamole.board.v1',
+    pending: 'whackamole.pending.v1' // a top-10 score we could not save
   };
 
   /* ========================================================================
@@ -1513,6 +1514,39 @@
         });
     },
 
+    /* a score that never reached the server gets one more chance -------- */
+    flush: function (cb) {
+      var saved = store.get(SKEY.pending, null);
+      if (!saved || !saved.score || !saved.at) {
+        if (cb) cb(false);
+        return;
+      }
+      if (Date.now() - saved.at > 1000 * 60 * 60 * 24 * 7) {
+        store.set(SKEY.pending, null);
+        if (cb) cb(false);
+        return;
+      }
+      var self = this;
+      this.push(
+        { name: saved.name, score: saved.score, combo: saved.combo, acc: saved.acc, mode: saved.mode },
+        function (r) {
+          // clear only when the server confirms it now holds this score
+          var held =
+            r &&
+            !r.saveFailed &&
+            !r.error &&
+            (r.qualified === true ||
+              (typeof r.best === 'number' && r.best >= saved.score));
+          if (!held) {
+            if (cb) cb(false);
+            return;
+          }
+          store.set(SKEY.pending, null);
+          if (cb) cb(true, r);
+        }
+      );
+    },
+
     /* submit a finished round; only writes when it makes the top 10 ------ */
     push: function (row, cb) {
       var self = this;
@@ -1534,35 +1568,77 @@
         }
         return;
       }
-      var ctl = window.AbortController ? new AbortController() : null;
-      var timer = setTimeout(function () {
-        if (ctl) ctl.abort();
-      }, 9000);
-      fetch(this.API, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-        signal: ctl ? ctl.signal : undefined
-      })
-        .then(function (r) {
-          if (!r.ok) throw new Error('http ' + r.status);
-          return r.json();
-        })
-        .then(function (d) {
-          clearTimeout(timer);
-          if (d && Array.isArray(d.board)) {
-            self.rows = d.board.slice(0, self.LIMIT);
-            self.offline = false;
-            store.set(SKEY.board, self.rows);
-          }
-          if (cb) cb(d || {});
-        })
-        .catch(function (e) {
-          clearTimeout(timer);
-          self.offline = true;
-          self.lastError = String((e && e.message) || e);
-          if (cb) cb({ qualified: false, rank: null, error: self.lastError, board: self.all() });
+      // keep an unsaved score so the menu / board screen can send it again
+      var park = function () {
+        store.set(SKEY.pending, {
+          name: name,
+          score: score,
+          combo: body.combo,
+          acc: body.acc,
+          mode: body.mode,
+          at: Date.now(),
+          err: self.lastError
         });
+      };
+
+      // two tries: a phone on a flaky link usually gets through on the retry
+      var attempt = 0;
+      var send = function () {
+        attempt += 1;
+        var ctl = window.AbortController ? new AbortController() : null;
+        var timer = setTimeout(function () {
+          if (ctl) ctl.abort();
+        }, 9000);
+        fetch(self.API, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+          signal: ctl ? ctl.signal : undefined
+        })
+          .then(function (r) {
+            if (!r.ok) throw new Error('http ' + r.status);
+            return r.json();
+          })
+          .then(function (d) {
+            clearTimeout(timer);
+            // only trust a board the server actually wrote
+            if (d && Array.isArray(d.board) && d.persisted !== false) {
+              self.rows = d.board.slice(0, self.LIMIT);
+              self.offline = false;
+              self.lastError = '';
+              store.set(SKEY.board, self.rows);
+              store.set(SKEY.pending, null);
+            }
+            // the server can accept a score it cannot persist (bad GH_TOKEN)
+            if (d && d.persisted === false && d.qualified) {
+              d.saveFailed = true;
+              self.lastError = 'storage not writable';
+              park();
+            }
+            if (cb) cb(d || {});
+          })
+          .catch(function (e) {
+            clearTimeout(timer);
+            self.lastError = String((e && e.message) || e);
+            if (attempt < 2) {
+              setTimeout(send, 1200);
+              return;
+            }
+            // the score never reached the server - say so instead of "—"
+            self.offline = true;
+            park();
+            if (cb) {
+              cb({
+                qualified: false,
+                rank: null,
+                error: self.lastError,
+                saveFailed: true,
+                board: self.all()
+              });
+            }
+          });
+      };
+      send();
     }
   };
 
@@ -2893,9 +2969,20 @@
 
     /* ----------------------------------------------------------------- loop */
     loop: function (now) {
+      // capture builds can drive the loop by hand (deterministic 60 fps capture)
+      if (window.__WHACK_MANUAL__) {
+        this.last = now;
+        this.step(0, now);
+        return;
+      }
       requestAnimationFrame(this.loop.bind(this));
-      var dt = clamp((now - (this.last || now)) / 1000, 0, 0.05);
-      this.last = now;
+      this.step(now - (this.last || now), now);
+    },
+
+    // one simulation + draw tick; dt is in milliseconds unless dtSec is given
+    step: function (dtMs, now, dtSec) {
+      var dt = typeof dtSec === 'number' ? dtSec : clamp(dtMs / 1000, 0, 0.05);
+      this.last = now || this.last;
       this.time += dt;
 
       if (this.state === 'countdown') {
@@ -2926,6 +3013,7 @@
   function rankLabel(res) {
     if (res && res.rank) return '#' + res.rank;
     if (res && res.pending) return '· · ·';
+    if (res && res.saveFailed) return 'NOT SAVED';
     return '—';
   }
 
@@ -2973,6 +3061,11 @@
       };
 
       Board.load();
+      // a top-10 score from an earlier session that never got through
+      var self = this;
+      Board.flush(function (sent) {
+        if (sent) self.renderBoard();
+      });
       this.el.name.value = Game.name;
       this.el.name.addEventListener('input', function () {
         Game.name = UI.el.name.value.slice(0, 12);
@@ -3156,13 +3249,19 @@
       Board.load(function () {
         if (self.el.board && !self.el.board.classList.contains('hide')) self.renderBoard();
       });
+      Board.flush(function (sent) {
+        if (sent && self.el.board && !self.el.board.classList.contains('hide')) self.renderBoard();
+      });
     },
     renderBoard: function () {
       var rows = Board.all();
       if (this.el.boardNote) {
+        var waiting = store.get(SKEY.pending, null);
         this.el.boardNote.textContent = Board.offline
           ? 'Offline — showing the last board we saw.'
-          : Board.loading
+          : waiting && waiting.score
+            ? 'Your ' + waiting.score + ' is still syncing…'
+            : Board.loading
             ? 'Loading the global top 10…'
             : 'Global top 10 · live';
         this.el.boardNote.classList.toggle('warn', Board.offline);
