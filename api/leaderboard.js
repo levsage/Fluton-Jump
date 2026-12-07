@@ -241,13 +241,9 @@ module.exports = async function handler(req, res) {
     });
   }
 
-  const before = await readBoard();
-  if (before.error) {
-    return reply(res, 500, { ok: false, qualified: false, persisted: false, error: before.error, rank: null, board: [] });
-  }
-
   /* ------------------------------------------------- per-player decisions */
   const key = keyOf(name);
+  const before = { board: [] };
   const own = key ? await readOwn(key) : null;
   const rankOf = (board, entryKey) => {
     const i = board.findIndex((r) => keyOf(r.name) === entryKey);
@@ -255,6 +251,7 @@ module.exports = async function handler(req, res) {
   };
 
   if (!key) {
+    const live = await readBoard();
     return reply(res, 200, {
       ok: true,
       qualified: false,
@@ -269,6 +266,8 @@ module.exports = async function handler(req, res) {
 
   if (own && score <= own.score) {
     // a name keeps its best round: nothing written, nothing lost
+    const live = await readBoard();
+    before.board = live.board || [];
     return reply(res, 200, {
       ok: true,
       qualified: true,
@@ -283,6 +282,8 @@ module.exports = async function handler(req, res) {
   }
 
   if (score <= 0) {
+    const live = await readBoard();
+    before.board = live.board || [];
     return reply(res, 200, {
       ok: true,
       qualified: false,
@@ -297,6 +298,8 @@ module.exports = async function handler(req, res) {
   }
 
   if (throttled(key, Date.now())) {
+    const live = await readBoard();
+    before.board = live.board || [];
     return reply(res, 429, {
       ok: false,
       qualified: false,
@@ -311,10 +314,9 @@ module.exports = async function handler(req, res) {
 
   /* ---------------------------------------------------------------- write */
   const wrote = await writeScore({ name, score, combo, acc, session });
-  const after = await readBoard();
-  const board = after.board || before.board;
 
   if (!wrote.ok) {
+    const live = await readBoard();
     return reply(res, 200, {
       ok: false,
       qualified: false,
@@ -323,21 +325,22 @@ module.exports = async function handler(req, res) {
       error: wrote.error,
       rank: null,
       name,
-      board,
+      board: live.board || [],
       store: STORE
     });
   }
 
-  const mine = await readOwn(key);
-  const rank = rankOf(board, key);
+  // read back once, so the answer carries exactly what the table now holds
+  const after = await readBoard();
+  const board = after.board || [];
   return reply(res, 200, {
     ok: true,
-    qualified: rank !== null,
+    qualified: board.some((r) => keyOf(r.name) === key),
     improved: true,
-    persisted: Boolean(mine) && mine.score >= score,
-    rank,
-    name: mine ? mine.name : name,
-    best: mine ? mine.score : score,
+    persisted: true,
+    rank: rankOf(board, key),
+    name,
+    best: score,
     board,
     store: STORE
   });
