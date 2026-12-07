@@ -1466,45 +1466,32 @@
     loading: false,
     offline: false,
     lastError: '',
+    sentAt: 0, // when this device last got a score confirmed by the server
 
+    /* the board we render: one row per name, best round only -------------- */
     all: function () {
       var rows = Array.isArray(this.rows) ? this.rows : [];
-      var best = {};
+      var seen = {};
       var list = [];
       for (var i = 0; i < rows.length; i++) {
         var r = rows[i];
-        var key = String(r.name || '').trim().toLowerCase();
-        var seen = best[key];
-        if (!seen) {
-          best[key] = r;
+        if (!r || !r.name) continue;
+        var key = String(r.name).trim().toLowerCase();
+        if (!seen[key]) {
+          seen[key] = r;
           list.push(r);
-        } else if (r.score > seen.score) {
-          // same player, better round: replace the row in place
-          list[list.indexOf(seen)] = r;
-          best[key] = r;
+        } else if (r.score > seen[key].score) {
+          list[list.indexOf(seen[key])] = r;
+          seen[key] = r;
         }
       }
       list.sort(function (a, b) {
-        return b.score - a.score || b.combo - a.combo || a.at - b.at;
+        return b.score - a.score || (b.combo || 0) - (a.combo || 0) || (a.at || 0) - (b.at || 0);
       });
       return list.slice(0, this.LIMIT);
     },
 
-    cut: function () {
-      var rows = this.all();
-      return rows.length < this.LIMIT ? 0 : rows[rows.length - 1].score;
-    },
-
-    qualifies: function (score) {
-      return this.rows.length < this.LIMIT || score >= this.cut();
-    },
-
-    // an abandoned or pointless round never touches the global board
-    willSubmit: function (score) {
-      return Math.round(score) > 0 && this.qualifies(score);
-    },
-
-    // the player's own row, if their name is already up there
+    /* this player's row, if the name is already up there ------------------ */
     own: function (name) {
       var key = String(name || '').trim().toLowerCase();
       if (!key) return null;
@@ -1515,36 +1502,46 @@
       return null;
     },
 
-    // ... and that row only changes when the new round is better
+    owns: function (name) {
+      return !!this.own(name);
+    },
+
+    /* a name keeps its best round: an equal or lower score changes nothing - */
     improves: function (name, score) {
       var mine = this.own(name);
       return !mine || Math.round(score) > mine.score;
     },
 
-    submits: function (name, score) {
-      return this.willSubmit(score) && this.improves(name, score);
+    willSubmit: function (score) {
+      return Math.round(score) > 0;
     },
 
-    /* server round-trip -------------------------------------------------- */
+    submits: function (name, score) {
+      return this.willSubmit(score) && !!String(name || '').trim() && this.improves(name, score);
+    },
+
+    /* keep a score the server could not take, for one more try later ------ */
+    park: function (row) {
+      store.set(SKEY.pending, {
+        name: String(row.name || '').trim().slice(0, 12),
+        score: Math.max(0, Math.round(row.score)),
+        combo: row.combo || 0,
+        acc: row.acc || 0,
+        mode: row.mode,
+        hits: row.hits,
+        golds: row.golds,
+        at: Date.now()
+      });
+    },
+
+    /* read the board ------------------------------------------------------ */
     load: function (cb) {
       var self = this;
-      var done = function (ok, data) {
-        if (ok && data && Array.isArray(data.board)) {
-          self.rows = data.board.slice(0, self.LIMIT);
-          self.offline = false;
-          self.lastError = '';
-          store.set(SKEY.board, self.rows);
-        } else {
-          self.offline = true;
-        }
-        self.loading = false;
-        if (cb) cb(self.rows);
-      };
       this.loading = true;
       var ctl = window.AbortController ? new AbortController() : null;
       var timer = setTimeout(function () {
         if (ctl) ctl.abort();
-      }, 6500);
+      }, 7000);
       fetch(this.API + '?cb=' + Date.now(), {
         method: 'GET',
         cache: 'no-store',
@@ -1556,61 +1553,48 @@
         })
         .then(function (d) {
           clearTimeout(timer);
-          done(true, d);
+          if (d && Array.isArray(d.board)) {
+            self.rows = d.board.slice(0, self.LIMIT);
+            self.offline = false;
+            self.lastError = '';
+            store.set(SKEY.board, self.rows);
+          } else {
+            self.offline = true;
+            self.lastError = (d && d.error) || 'empty answer';
+          }
+          self.loading = false;
+          if (cb) cb(self.rows);
         })
         .catch(function (e) {
           clearTimeout(timer);
+          self.loading = false;
+          self.offline = true;
           self.lastError = String((e && e.message) || e);
-          done(false, null);
+          if (cb) cb(self.rows);
         });
     },
 
-    /* a score that never reached the server gets one more chance -------- */
-    flush: function (cb) {
-      var saved = store.get(SKEY.pending, null);
-      if (!saved || !saved.score || !saved.at) {
-        if (cb) cb(false);
-        return;
-      }
-      if (Date.now() - saved.at > 1000 * 60 * 60 * 24 * 7) {
-        store.set(SKEY.pending, null);
-        if (cb) cb(false);
-        return;
-      }
-      var self = this;
-      this.push(
-        {
-          name: saved.name,
-          score: saved.score,
-          combo: saved.combo,
-          acc: saved.acc,
-          mode: saved.mode,
-          hits: saved.hits,
-          golds: saved.golds
-        },
-        function (r) {
-          // clear only when the server confirms it now holds this score
-          var held =
-            r &&
-            !r.saveFailed &&
-            !r.error &&
-            (r.qualified === true ||
-              (typeof r.best === 'number' && r.best >= saved.score));
-          if (!held) {
-            if (cb) cb(false);
-            return;
-          }
-          store.set(SKEY.pending, null);
-          if (cb) cb(true, r);
-        }
-      );
-    },
-
-    /* submit a finished round; only writes when it makes the top 10 ------ */
+    /* send a finished round ---------------------------------------------- */
     push: function (row, cb) {
       var self = this;
       var name = String(row.name || '').trim().slice(0, 12);
       var score = Math.max(0, Math.round(row.score));
+      var tell = cb || function () {};
+
+      if (!this.submits(name, score)) {
+        var mine = this.own(name);
+        tell({
+          qualified: !!mine,
+          improved: false,
+          persisted: true,
+          rank: mine ? this.all().indexOf(mine) + 1 : null,
+          name: (mine && mine.name) || name || null,
+          best: mine ? mine.score : null,
+          board: this.all()
+        });
+        return;
+      }
+
       var body = {
         name: name,
         score: score,
@@ -1621,43 +1605,13 @@
         golds: row.golds
       };
 
-      var mine = this.own(name);
-      if (!this.willSubmit(score) || (mine && score <= mine.score)) {
-        if (cb) {
-          cb({
-            qualified: false,
-            improved: false,
-            rank: mine ? this.all().indexOf(mine) + 1 : null,
-            name: (mine && mine.name) || name || null,
-            best: mine ? mine.score : null,
-            board: this.all()
-          });
-        }
-        return;
-      }
-      // keep an unsaved score so the menu / board screen can send it again
-      var park = function () {
-        store.set(SKEY.pending, {
-          name: name,
-          score: score,
-          combo: body.combo,
-          acc: body.acc,
-          mode: body.mode,
-          hits: body.hits,
-          golds: body.golds,
-          at: Date.now(),
-          err: self.lastError
-        });
-      };
-
-      // two tries: a phone on a flaky link usually gets through on the retry
       var attempt = 0;
       var send = function () {
         attempt += 1;
         var ctl = window.AbortController ? new AbortController() : null;
         var timer = setTimeout(function () {
           if (ctl) ctl.abort();
-        }, 9000);
+        }, 10000);
         fetch(self.API, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -1665,49 +1619,134 @@
           signal: ctl ? ctl.signal : undefined
         })
           .then(function (r) {
-            if (!r.ok) throw new Error('http ' + r.status);
-            return r.json();
+            clearTimeout(timer);
+            return r.json().catch(function () {
+              return { ok: false, persisted: false, error: 'http ' + r.status };
+            });
           })
           .then(function (d) {
-            clearTimeout(timer);
-            // only trust a board the server actually wrote
-            if (d && Array.isArray(d.board) && d.persisted !== false) {
-              self.rows = d.board.slice(0, self.LIMIT);
-              self.offline = false;
-              self.lastError = '';
-              store.set(SKEY.board, self.rows);
-              store.set(SKEY.pending, null);
-            }
-            // the server can accept a score it cannot persist (bad GH_TOKEN)
-            if (d && d.persisted === false && d.qualified) {
-              d.saveFailed = true;
-              self.lastError = 'storage not writable';
-              park();
-            }
-            if (cb) cb(d || {});
+            return self.settle(body, d || {}, tell);
           })
           .catch(function (e) {
             clearTimeout(timer);
             self.lastError = String((e && e.message) || e);
-            if (attempt < 2) {
-              setTimeout(send, 1200);
+            if (attempt < 3) {
+              setTimeout(send, 900 * attempt);
               return;
             }
-            // the score never reached the server - say so instead of "—"
+            // the round never reached the server: keep it, and say so
             self.offline = true;
-            park();
-            if (cb) {
-              cb({
-                qualified: false,
-                rank: null,
-                error: self.lastError,
-                saveFailed: true,
-                board: self.all()
-              });
-            }
+            self.park(body);
+            tell({
+              qualified: false,
+              improved: false,
+              persisted: false,
+              saveFailed: true,
+              rank: null,
+              error: self.lastError,
+              name: name,
+              board: self.all()
+            });
           });
       };
       send();
+    },
+
+    /* turn a server answer into state + what the round-over screen shows --- */
+    settle: function (body, d, cb) {
+      if (d && Array.isArray(d.board) && d.board.length) {
+        this.rows = d.board.slice(0, this.LIMIT);
+        store.set(SKEY.board, this.rows);
+      }
+      if (d && d.store) this.offline = false;
+
+      if (d && d.persisted === true) {
+        store.set(SKEY.pending, null);
+        this.lastError = '';
+        this.sentAt = Date.now();
+        cb({
+          qualified: d.qualified !== false,
+          improved: d.improved !== false,
+          persisted: true,
+          rank: typeof d.rank === 'number' ? d.rank : null,
+          name: d.name || body.name,
+          best: typeof d.best === 'number' ? d.best : body.score,
+          board: this.all()
+        });
+        return;
+      }
+
+      // the server refused this round as impossible: keep it, but stop asking
+      if (d && d.error === 'implausible score') {
+        this.park(body);
+        this.lastError = 'that round did not look right to the server';
+        cb({
+          qualified: false,
+          improved: false,
+          persisted: false,
+          saveFailed: true,
+          rank: null,
+          error: d.error,
+          name: body.name,
+          board: this.all()
+        });
+        return;
+      }
+
+      if (d && d.error === 'slow down') {
+        // a replay or a very quick retry: the stored round is untouched
+        this.park(body);
+        cb({
+          qualified: false,
+          improved: false,
+          persisted: false,
+          saveFailed: true,
+          rank: null,
+          error: d.error,
+          name: body.name,
+          board: this.all()
+        });
+        return;
+      }
+
+      this.park(body);
+      this.lastError = (d && d.error) || 'the board did not take it';
+      cb({
+        qualified: false,
+        improved: false,
+        persisted: false,
+        saveFailed: true,
+        rank: null,
+        error: this.lastError,
+        name: body.name,
+        board: this.all()
+      });
+    },
+
+    /* a parked score gets one more try, and only once it is really stored - */
+    flush: function (cb) {
+      var done = cb || function () {};
+      var saved = store.get(SKEY.pending, null);
+      if (!saved || !saved.score || !saved.name || !saved.at) return done(false);
+      if (Date.now() - saved.at > 1000 * 60 * 60 * 24 * 7) {
+        store.set(SKEY.pending, null);
+        return done(false);
+      }
+      // the same round is only retried once a minute, so it never loops
+      if (Date.now() - (saved.lastTry || 0) < 60000) return done(false);
+      var self = this;
+      saved.lastTry = Date.now();
+      store.set(SKEY.pending, saved);
+      this.push(saved, function (r) {
+        if (r && r.persisted) return done(true, r);
+        done(false, r);
+      });
+    },
+
+    /* does the server hold my score? used by the board screen -------------- */
+    holds: function (name, score) {
+      var mine = this.own(name);
+      return !!mine && mine.score >= Math.round(score || 0);
     }
   };
 
@@ -3029,9 +3068,12 @@
           if (!self.result) return;
           self.result.rank = r && r.rank ? r.rank : null;
           self.result.pending = false;
-          self.result.qualified = !!(r && r.qualified);
+          self.result.saveFailed = !!(r && r.saveFailed);
+          self.result.qualified = !!(r && (r.qualified || r.persisted));
           self.result.boardName = (r && r.name) || self.result.boardName;
           if (UI.el.oRank) UI.el.oRank.textContent = rankLabel(self.result);
+          // the panel behind the round-over screen shows the fresh board
+          if (Board.rows.length) UI.renderBoard();
         }
       );
     },
@@ -3410,11 +3452,23 @@
       this.screen('board');
       this.renderBoard();
       var self = this;
-      Board.load(function () {
+      var onBoard = function () {
         if (self.el.board && !self.el.board.classList.contains('hide')) self.renderBoard();
-      });
-      Board.flush(function (sent) {
-        if (sent && self.el.board && !self.el.board.classList.contains('hide')) self.renderBoard();
+      };
+      Board.load(function () {
+        onBoard();
+        // a round that never got through gets one more try - but only if the
+        // server still does not hold it, and at most once a minute
+        var parked = store.get(SKEY.pending, null);
+        if (!parked || !parked.score) return;
+        if (Board.holds(parked.name, parked.score)) {
+          store.set(SKEY.pending, null);
+          onBoard();
+          return;
+        }
+        Board.flush(function () {
+          onBoard();
+        });
       });
     },
     renderBoard: function () {

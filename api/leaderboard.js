@@ -1,38 +1,44 @@
 /**
- * Fluton Whack — global Top 10 leaderboard.
+ * Fluton Whack — global Top 10 leaderboard (rewritten, Supabase only).
  *
- * GET  /api/leaderboard        -> { board: [...], players: n, updated: ts, store }
- * POST /api/leaderboard        -> { ok, rank, qualified, persisted, board }
+ *   GET  /api/leaderboard   -> { board, players, updated, store }
+ *   POST /api/leaderboard   -> { ok, qualified, improved, persisted, rank, name, best, board, store }
  *
- * Storage backend is pluggable (`store` below):
- *   1. Supabase Postgres  — SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY, table public.scores
- *   2. Upstash / Vercel KV — KV_REST_API_URL + KV_REST_API_TOKEN
- *   3. GitHub file        — GH_TOKEN + `db` branch (legacy fallback)
- * The first configured backend wins, so swapping databases needs no API change.
+ * Contract notes the client relies on:
+ *   - `board` is always the current top 10, best round per player, best first
+ *   - `persisted` says whether the server really holds the score that was sent
+ *   - a refused score answers 200 + persisted:false (or 400 for a broken
+ *     payload) and never claims a rank
+ *
+ * Storage: Supabase Postgres, table public.scores
+ *   key text primary key (= lowercased player name), name, score, combo, acc,
+ *   session, created_at
+ * RLS lets the public read; writes only happen with the service-role key, which
+ * lives in the Vercel environment and never in this file.
  */
 
 const TOP = 10;
-const MAX_SCORE = 20000;
-
-// sanity limits. A 60 s classic round really can reach ~100 hits (the top score
-// on the board is 3085), so these bounds are generous on purpose: the check is
-// there to stop a script typing 20000, not to second-guess an honest round.
-const MAX_HITS = 220;
-const MAX_GOLDS = 60;
-const BONK = 10; // base points per cat
-const GOLD_BONK = 50;
-const MULT = 3; // highest combo multiplier
 const TABLE = 'scores';
 
-const OWNER = 'levsage';
-const REPO = 'Fluton-Jump';
-const BRANCH = 'db';
-const FILE = 'leaderboard.json';
-const GHAPI = 'https://api.github.com';
+/* a 60 s classic round reaches ~100 bonks, so the ceiling is generous: it is
+   here to stop a script asking for 20000, not to question an honest round */
+const MAX_SCORE = 20000;
+const MAX_HITS = 240;
+const MAX_GOLDS = 60;
+const BONK = 10;
+const GOLD_BONK = 50;
+const MAX_MULT = 3;
 
-/* ---------------------------------------------------------------- helpers */
+/* one round lasts at least 30 s, so 5 s can never block a real player */
+const SPACING_MS = Number(process.env.SCORE_SPACING_MS || 5000);
 
-function json(res, status, body, cache) {
+/* ------------------------------------------------------------------ setup */
+
+const URL_BASE = String(process.env.SUPABASE_URL || '').replace(/\/+$/, '');
+const SERVICE_KEY = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '');
+const STORE = URL_BASE && SERVICE_KEY ? 'supabase' : 'none';
+
+function reply(res, status, body, cache) {
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', cache || 'no-store');
@@ -40,266 +46,130 @@ function json(res, status, body, cache) {
   res.end(JSON.stringify(body));
 }
 
-function cleanName(raw) {
-  const s = String(raw == null ? '' : raw)
+/* ------------------------------------------------------------- text rules */
+
+function cleanName(value) {
+  return String(value == null ? '' : value)
     .replace(/[\u0000-\u001f<>&"']/g, '')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 12);
-  return s;
 }
 
-// one row per player: the same name keeps only its best score
-function dedupe(board) {
-  const best = new Map();
-  for (const row of board) {
-    const key = String(row.name || '').trim().toLowerCase();
-    const prev = best.get(key);
-    if (
-      !prev ||
-      row.score > prev.score ||
-      (row.score === prev.score && (row.combo || 0) > (prev.combo || 0))
-    ) {
-      best.set(key, prev && prev.score === row.score ? { ...row, at: prev.at } : row);
-    }
-  }
-  return Array.from(best.values());
-}
+const keyOf = (name) => String(name || '').trim().toLowerCase();
 
-function sortBoard(board) {
-  return dedupe(board)
-    .sort((a, b) => b.score - a.score || b.combo - a.combo || a.at - b.at)
-    .slice(0, TOP);
-}
+/* ------------------------------------------------------------ validation */
 
-// best-effort in-memory throttle: one write per name per 20 s
-const recent = new Map();
-// one round takes 60 s, so a genuine player never hits this; it is tunable
-// the shortest real round is 30 s, so 5 s never blocks an honest player
-const SPACING_MS = Number(process.env.SCORE_SPACING_MS || 5000);
-const BURST_WINDOW_MS = 10 * 60 * 1000;
-const BURST_MAX = 25;
-
-function rateLimit(key, count) {
-  const now = Date.now();
-  const last = recent.get(key);
-  if (last && now - last < SPACING_MS) return false;
-  if (count >= BURST_MAX) return false;
-  recent.set(key, now);
-  if (recent.size > 500) {
-    for (const [k, t] of recent) if (now - t > BURST_WINDOW_MS) recent.delete(k);
-  }
-  return true;
-}
-
-// the client sends hits + golds, so an impossible score is rejected outright
+/** true = believable, false = impossible, null = client sent no counters */
 function plausible(score, hits, golds) {
-  if (!Number.isFinite(hits) || !Number.isFinite(golds)) return null; // unspecified: allow
-  if (hits < 0 || golds < 0 || golds > hits) return false;
+  if (!Number.isFinite(hits) || !Number.isFinite(golds)) return null;
+  if (hits < 1 || golds < 0 || golds > hits) return false;
   if (hits > MAX_HITS || golds > MAX_GOLDS) return false;
-  const max = Math.round(hits * BONK * MULT + golds * (GOLD_BONK - BONK) * MULT);
-  return score <= max;
+  // +25 % cushion: an honest round must never be refused, while a script asking
+  // for 15000 out of 2 bonks stays far outside the envelope
+  const ceiling = (hits * BONK * MAX_MULT + golds * (GOLD_BONK - BONK) * MAX_MULT) * 1.25;
+  return score <= ceiling;
 }
 
-/* ------------------------------------------------------------- supabase */
+/* ------------------------------------------------------------ database io */
 
-const SB_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
-const SB_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
-
-function supabaseConfigured() {
-  return Boolean(SB_URL && SB_KEY);
-}
-
-async function sb(path, init) {
-  const r = await fetch(`${SB_URL}/rest/v1/${path}`, {
-    ...init,
-    headers: {
-      apikey: SB_KEY,
-      Authorization: `Bearer ${SB_KEY}`,
-      'Content-Type': 'application/json',
-      ...(init && init.headers)
-    },
-    cache: 'no-store'
-  });
-  const text = await r.text();
+async function db(path, init) {
+  if (STORE !== 'supabase') return { ok: false, status: 0, data: null };
+  const headers = {
+    apikey: SERVICE_KEY,
+    Authorization: `Bearer ${SERVICE_KEY}`,
+    'Content-Type': 'application/json'
+  };
+  if (init && init.headers) Object.assign(headers, init.headers);
+  const res = await fetch(`${URL_BASE}/rest/v1/${path}`, { ...init, headers, cache: 'no-store' });
+  const text = await res.text();
   let data = null;
-  try {
-    data = text ? JSON.parse(text) : null;
-  } catch (e) {
-    data = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch (e) {
+      data = null;
+    }
   }
-  return { ok: r.ok, status: r.status, data };
+  return { ok: res.ok, status: res.status, data };
 }
 
-const store = {
-  name: supabaseConfigured() ? 'supabase' : process.env.KV_REST_API_URL ? 'kv' : process.env.GH_TOKEN ? 'github' : 'none',
-
-  /* read the board -------------------------------------------------- */
-  async read() {
-    if (this.name === 'supabase') {
-      const r = await sb(
-        `${TABLE}?select=name,score,combo,acc,session,created_at&order=score.desc,combo.desc,created_at.asc&limit=200`
-      );
-      if (!r.ok) return { error: `supabase read ${r.status}` };
-      const board = (r.data || []).map((row) => ({
-        name: row.name,
-        score: row.score,
-        combo: row.combo,
-        acc: row.acc,
-        at: toMs(row.created_at),
-        session: row.session
-      }));
-      return { board: sortBoard(board), updated: board.length ? board[0].at : 0 };
-    }
-
-    if (this.name === 'kv') {
-      const url = `${process.env.KV_REST_API_URL}/hgetall/whack:board`;
-      const r = await fetch(url, {
-        headers: { Authorization: `Bearer ${process.env.KV_REST_API_TOKEN}` },
-        cache: 'no-store'
-      });
-      if (!r.ok) return { error: `kv read ${r.status}` };
-      const d = await r.json();
-      const flat = (d && d.result) || [];
-      const rows = [];
-      for (let i = 0; i + 1 < flat.length; i += 2) {
-        try {
-          rows.push(JSON.parse(flat[i + 1]));
-        } catch (e) {
-          /* skip */
-        }
-      }
-      return { board: sortBoard(rows), updated: rows.length ? Math.max(...rows.map((x) => x.at || 0)) : 0 };
-    }
-
-    if (this.name === 'github') return readGithub();
-
-    return { error: 'storage not configured' };
-  },
-
-  /* add (or replace) one player's best round ------------------------ */
-  async write(entry) {
-    if (this.name === 'supabase') {
-      // upsert on the lowercased name: the row only moves up
-      const r = await sb(`${TABLE}?on_conflict=key`, {
-        method: 'POST',
-        headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
-        body: JSON.stringify([
-          {
-            key: entry.name.toLowerCase(),
-            name: entry.name,
-            score: entry.score,
-            combo: entry.combo,
-            acc: entry.acc,
-            session: entry.session
-          }
-        ])
-      });
-      if (!r.ok) return { ok: false, error: `supabase write ${r.status}` };
-      return { ok: true };
-    }
-
-    if (this.name === 'kv') {
-      const kvUrl = process.env.KV_REST_API_URL;
-      const auth = { Authorization: `Bearer ${process.env.KV_REST_API_TOKEN}`, 'Content-Type': 'application/json' };
-      const url = `${kvUrl}/hset/whack:board/${encodeURIComponent(entry.name.toLowerCase())}`;
-      const r = await fetch(url, { method: 'POST', headers: auth, body: JSON.stringify(entry) });
-      if (!r.ok) return { ok: false, error: `kv write ${r.status}` };
-      return { ok: true };
-    }
-
-    if (this.name === 'github') {
-      const current = await readGithub();
-      const board = sortBoard((current.board || []).concat([entry]));
-      const saved = await writeGithub({ board, counter: current.counter || 0, updated: Date.now() });
-      return { ok: saved };
-    }
-
-    return { ok: false, error: 'storage not configured' };
-  }
+const ms = (iso) => {
+  const t = Date.parse(iso);
+  return Number.isFinite(t) ? t : 0;
 };
 
-function toMs(v) {
-  const t = Date.parse(v);
-  return Number.isFinite(t) ? t : Date.now();
+const rowToEntry = (row) => ({
+  name: row.name,
+  score: Number(row.score) || 0,
+  combo: Number(row.combo) || 0,
+  acc: Number(row.acc) || 0,
+  at: ms(row.created_at),
+  session: row.session || null
+});
+
+const sortRows = (rows) =>
+  rows.sort((a, b) => b.score - a.score || b.combo - a.combo || a.at - b.at).slice(0, TOP);
+
+/** the top 10, best round per player (the primary key already guarantees it) */
+async function readBoard() {
+  const out = await db(
+    `${TABLE}?select=name,score,combo,acc,session,created_at` +
+      `&order=score.desc,combo.desc,created_at.asc&limit=${TOP}`
+  );
+  if (!out.ok) return { error: `read failed (${out.status})` };
+  const board = sortRows((out.data || []).map(rowToEntry));
+  return { board, updated: board.length ? Math.max(...board.map((r) => r.at)) : 0 };
 }
 
-/* -------------------------------------------------------- github (legacy) */
-
-async function readGithub() {
-  const token = process.env.GH_TOKEN;
-  const headers = { 'User-Agent': 'flutonwhack-leaderboard' };
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-    headers.Accept = 'application/vnd.github.raw';
-    try {
-      const r = await fetch(`${GHAPI}/repos/${OWNER}/${REPO}/contents/${FILE}?ref=${BRANCH}&t=${Date.now()}`, {
-        headers,
-        cache: 'no-store'
-      });
-      if (r.ok) return parseGithub(await r.text());
-    } catch (e) {
-      /* fall through to the public copy */
-    }
-  }
-  try {
-    const r = await fetch(
-      `https://raw.githubusercontent.com/${OWNER}/${REPO}/${BRANCH}/${FILE}?t=${Date.now()}`,
-      { cache: 'no-store' }
-    );
-    if (!r.ok) return { board: [], counter: 0, updated: 0 };
-    return parseGithub(await r.text());
-  } catch (e) {
-    return { board: [], counter: 0, updated: 0 };
-  }
+/** this player's stored best, or null */
+async function readOwn(key) {
+  if (!key) return null;
+  const out = await db(`${TABLE}?select=name,score,combo,acc,session,created_at&key=eq.${encodeURIComponent(key)}&limit=1`);
+  if (!out.ok || !Array.isArray(out.data) || !out.data.length) return null;
+  return rowToEntry(out.data[0]);
 }
 
-function parseGithub(text) {
-  let d;
-  try {
-    d = JSON.parse(text);
-  } catch (e) {
-    return { board: [], counter: 0, updated: 0 };
-  }
-  return {
-    board: Array.isArray(d.board) ? d.board.slice(0, TOP) : [],
-    counter: Number.isFinite(d.counter) ? d.counter : 0,
-    updated: Number.isFinite(d.updated) ? d.updated : 0
-  };
+/** insert the row, or move an existing one up — never down */
+async function writeScore(entry) {
+  const out = await db(`${TABLE}?on_conflict=key`, {
+    method: 'POST',
+    headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify([
+      {
+        key: keyOf(entry.name),
+        name: entry.name,
+        score: entry.score,
+        combo: entry.combo,
+        acc: entry.acc,
+        session: entry.session || null
+      }
+    ])
+  });
+  if (!out.ok) return { ok: false, error: `write failed (${out.status})` };
+  return { ok: true };
 }
 
-async function writeGithub(data) {
-  const token = process.env.GH_TOKEN;
-  if (!token) return false;
-  const headers = {
-    Authorization: `Bearer ${token}`,
-    Accept: 'application/vnd.github+json',
-    'Content-Type': 'application/json',
-    'User-Agent': 'flutonwhack-leaderboard'
-  };
-  const body = JSON.stringify(data, null, 0) + '\n';
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const head = await fetch(`${GHAPI}/repos/${OWNER}/${REPO}/contents/${FILE}?ref=${BRANCH}`, { headers });
-    let sha = null;
-    if (head.ok) sha = (await head.json()).sha;
-    else if (head.status !== 404) return false;
-    const put = await fetch(`${GHAPI}/repos/${OWNER}/${REPO}/contents/${FILE}`, {
-      method: 'PUT',
-      headers,
-      body: JSON.stringify({
-        message: `leaderboard: ${data.board.length} entries`,
-        content: Buffer.from(body, 'utf8').toString('base64'),
-        branch: BRANCH,
-        ...(sha ? { sha } : {})
-      })
-    });
-    if (put.ok) return true;
-    if (put.status !== 409 && put.status !== 422) return false;
-  }
+/* --------------------------------------------------------------- throttle */
+
+/* per-name spacing, plus a burst cap. Best effort: a cold lambda starts empty,
+   which only makes it more permissive, never less. */
+const seen = new Map();
+const BURST_MAX = 40;
+const BURST_WINDOW = 10 * 60 * 1000;
+
+function throttled(key, now) {
+  const last = seen.get(key);
+  if (last && now - last < SPACING_MS) return true;
+  let recent = 0;
+  for (const t of seen.values()) if (now - t < BURST_WINDOW) recent += 1;
+  if (recent >= BURST_MAX && !last) return true;
+  seen.set(key, now);
+  if (seen.size > 800) for (const [k, t] of seen) if (now - t > BURST_WINDOW) seen.delete(k);
   return false;
 }
 
-/* --------------------------------------------------------------- handlers */
+/* --------------------------------------------------------------- handler */
 
 module.exports = async function handler(req, res) {
   if (req.method === 'OPTIONS') {
@@ -310,120 +180,165 @@ module.exports = async function handler(req, res) {
     return res.end();
   }
 
-  /* --------------------------------------------------------------- read */
+  if (STORE !== 'supabase') {
+    return reply(res, 200, { board: [], players: 0, updated: 0, store: STORE, error: 'storage not configured' });
+  }
+
+  /* ----------------------------------------------------------- read board */
   if (req.method === 'GET') {
-    const data = await store.read();
-    if (data.error) {
-      return json(res, 200, { board: [], players: 0, updated: 0, store: store.name, error: data.error }, 'no-store');
+    const got = await readBoard();
+    if (got.error) {
+      return reply(res, 200, { board: [], players: 0, updated: 0, store: STORE, error: got.error });
     }
-    return json(
+    return reply(
       res,
       200,
-      { board: data.board, players: data.board.length, updated: data.updated, store: store.name },
-      'public, s-maxage=5, stale-while-revalidate=15'
+      { board: got.board, players: got.board.length, updated: got.updated, store: STORE },
+      'public, s-maxage=3, stale-while-revalidate=10'
     );
   }
 
-  /* -------------------------------------------------------------- write */
-  if (req.method !== 'POST') return json(res, 405, { error: 'method not allowed' });
+  if (req.method !== 'POST') return reply(res, 405, { ok: false, error: 'method not allowed' });
 
-  let payload = req.body;
-  if (typeof payload === 'string') {
+  /* --------------------------------------------------------------- input */
+  let body = req.body;
+  if (typeof body === 'string') {
     try {
-      payload = JSON.parse(payload);
+      body = JSON.parse(body);
     } catch (e) {
-      payload = null;
+      body = null;
     }
   }
-  if (!payload || typeof payload !== 'object') return json(res, 400, { error: 'bad body' });
+  if (!body || typeof body !== 'object') return reply(res, 400, { ok: false, error: 'bad body' });
 
-  const rawScore = Math.round(Number(payload.score));
-  if (!Number.isFinite(rawScore) || rawScore < 0 || rawScore > MAX_SCORE) {
-    return json(res, 400, { error: 'bad score' });
+  const score = Math.round(Number(body.score));
+  if (!Number.isFinite(score) || score < 0 || score > MAX_SCORE) {
+    return reply(res, 400, { ok: false, qualified: false, persisted: false, error: 'bad score', rank: null, board: [] });
   }
-  const score = Math.max(0, Math.min(MAX_SCORE, rawScore));
-  const combo = Math.max(0, Math.min(9999, Math.round(Number(payload.combo) || 0)));
-  const acc = Math.max(0, Math.min(100, Math.round(Number(payload.acc) || 0)));
-  const hits = payload.hits === undefined || payload.hits === null ? NaN : Math.round(Number(payload.hits));
-  const golds = payload.golds === undefined || payload.golds === null ? NaN : Math.round(Number(payload.golds));
-  const given = cleanName(payload.name);
-  const session = String(payload.session || '').slice(0, 40).replace(/[^\w.:-]/g, '');
 
+  const name = cleanName(body.name);
+  const combo = Math.max(0, Math.min(9999, Math.round(Number(body.combo) || 0)));
+  const acc = Math.max(0, Math.min(100, Math.round(Number(body.acc) || 0)));
+  const num = (v) => (v === undefined || v === null ? NaN : Math.round(Number(v)));
+  const hits = num(body.hits);
+  const golds = num(body.golds);
+  const session = String(body.session || '').slice(0, 40).replace(/[^\w.:-]/g, '') || null;
+
+  // impossible payload: answer with the live board so the client can still show
+  // the ranking, but persisted:false so it knows this round was not stored
   if (plausible(score, hits, golds) === false) {
-    // the client keeps the score and shows "not saved" instead of a fake rank
-    return json(res, 400, {
+    const live = await readBoard();
+    return reply(res, 200, {
       ok: false,
       qualified: false,
+      improved: false,
       persisted: false,
       error: 'implausible score',
       rank: null,
-      board: []
+      name,
+      board: live.board || [],
+      store: STORE
     });
   }
 
-  const read = await store.read();
-  if (read.error) {
-    return json(res, 500, { ok: false, qualified: false, persisted: false, error: read.error, rank: null, board: [] });
-  }
-  const current = read.board || [];
-
-  const playerKey = (given || 'anon').toLowerCase();
-  if (!rateLimit(playerKey, recent.size)) {
-    return json(res, 429, { ok: false, qualified: false, error: 'slow down', rank: null, board: current });
+  const before = await readBoard();
+  if (before.error) {
+    return reply(res, 500, { ok: false, qualified: false, persisted: false, error: before.error, rank: null, board: [] });
   }
 
-  // a name already on the board keeps only its best round
-  const own = given ? current.find((r) => String(r.name || '').trim().toLowerCase() === given.toLowerCase()) : null;
+  /* ------------------------------------------------- per-player decisions */
+  const key = keyOf(name);
+  const own = key ? await readOwn(key) : null;
+  const rankOf = (board, entryKey) => {
+    const i = board.findIndex((r) => keyOf(r.name) === entryKey);
+    return i < 0 ? null : i + 1;
+  };
+
+  if (!key) {
+    return reply(res, 200, {
+      ok: true,
+      qualified: false,
+      improved: false,
+      persisted: false,
+      error: 'a name is required',
+      rank: null,
+      board: before.board,
+      store: STORE
+    });
+  }
+
   if (own && score <= own.score) {
-    return json(res, 200, {
+    // a name keeps its best round: nothing written, nothing lost
+    return reply(res, 200, {
+      ok: true,
+      qualified: true,
+      improved: false,
+      persisted: true,
+      rank: rankOf(before.board, key),
+      name: own.name,
+      best: own.score,
+      board: before.board,
+      store: STORE
+    });
+  }
+
+  if (score <= 0) {
+    return reply(res, 200, {
       ok: true,
       qualified: false,
       improved: false,
       persisted: true,
-      rank: current.indexOf(own) + 1,
-      name: own.name,
-      best: own.score,
-      board: current,
-      store: store.name
+      rank: rankOf(before.board, key),
+      name: own ? own.name : name,
+      best: own ? own.score : 0,
+      board: before.board,
+      store: STORE
     });
   }
 
-  // no git/DB write at all when the score cannot reach the cut
-  const cut = current.length < TOP ? 0 : current[current.length - 1].score;
-  if (current.length >= TOP && score < cut) {
-    return json(res, 200, { ok: true, qualified: false, rank: null, name: null, board: current, store: store.name });
+  if (throttled(key, Date.now())) {
+    return reply(res, 429, {
+      ok: false,
+      qualified: false,
+      improved: false,
+      persisted: false,
+      error: 'slow down',
+      rank: null,
+      board: before.board,
+      store: STORE
+    });
   }
 
-  // unnamed rounds should not exist any more; keep a label for old clients
-  const name = given || `Player ${current.length + 1}`;
-  const entry = { name, score, combo, acc, at: Date.now(), ...(session ? { session } : {}) };
+  /* ---------------------------------------------------------------- write */
+  const wrote = await writeScore({ name, score, combo, acc, session });
+  const after = await readBoard();
+  const board = after.board || before.board;
 
-  const wrote = await store.write(entry);
   if (!wrote.ok) {
-    return json(res, 200, {
-      ok: true,
+    return reply(res, 200, {
+      ok: false,
       qualified: false,
+      improved: false,
       persisted: false,
-      error: wrote.error || 'storage refused the write',
+      error: wrote.error,
       rank: null,
       name,
-      board: current,
-      store: store.name
+      board,
+      store: STORE
     });
   }
 
-  // read back so the client sees exactly what is stored
-  const after = await store.read();
-  const board = after.board || [];
-  const rank = board.findIndex((r) => String(r.name || '').trim().toLowerCase() === name.toLowerCase()) + 1;
-
-  return json(res, 200, {
+  const mine = await readOwn(key);
+  const rank = rankOf(board, key);
+  return reply(res, 200, {
     ok: true,
-    qualified: rank > 0,
-    persisted: true,
-    rank: rank > 0 ? rank : null,
-    name,
+    qualified: rank !== null,
+    improved: true,
+    persisted: Boolean(mine) && mine.score >= score,
+    rank,
+    name: mine ? mine.name : name,
+    best: mine ? mine.score : score,
     board,
-    store: store.name
+    store: STORE
   });
 };
