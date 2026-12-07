@@ -55,7 +55,13 @@ The first configured backend wins:
 | --- | --- | --- | --- |
 | 1 | **Supabase Postgres** | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | table `public.scores`, schema in `supabase/migrations/20261207000000_scores.sql` |
 | 2 | Upstash / Vercel KV | `KV_REST_API_URL`, `KV_REST_API_TOKEN` | hash `whack:board`, one field per player |
-| 3 | GitHub file (legacy) | `GH_TOKEN` | `leaderboard.json` on the `db` branch |
+| 3 | GitHub file (legacy) | `GH_TOKEN` | `leaderboard.json` on the `db` branch, offline fallback |
+
+Live wiring (production + preview env vars in Vercel):
+`SUPABASE_URL = https://cxunqtroojprrbvoepkh.supabase.co`,
+`SUPABASE_SERVICE_ROLE_KEY = <service_role secret>`.
+Supabase project `cxunqtroojprrbvoepkh` (ap-southeast-1) holds `public.scores`
+with the four original rows (king 3085, LevSage 2265, Jackson 2025, FLUTON 175).
 
 `GET /api/leaderboard` answers with `store: "supabase" | "kv" | "github"` so the
 active backend is visible. A write answers `persisted:false` when the database
