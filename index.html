@@ -3412,7 +3412,7 @@
             ? 'Your ' + waiting.score + ' is still syncing…'
             : Board.loading
             ? 'Loading the global top 10…'
-            : 'Global top 10 · live — leave the name empty to play as Player N';
+            : 'Global top 10 · live';
         this.el.boardNote.classList.toggle('warn', Board.offline);
       }
       this.el.boardList.innerHTML = rows.length
