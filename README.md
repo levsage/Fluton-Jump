@@ -4,7 +4,7 @@ Nine holes, one mallet. **Fluton** — the cat in the pumpkin — pops out of a
 fairground lawn, so you bonk him before he ducks. Chain hits for a combo, and
 mind the bombs.
 
-**Play:** https://fluton-jump.vercel.app
+**Play:** https://flutonwhack.vercel.app
 
 ![Fluton Whack](docs/preview.png)
 
